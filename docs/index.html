@@ -3,19 +3,38 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Marina Studio — Guía Oficial Completa</title>
+<title>Marina Studio — Manual Oficial y Referencia Completa</title>
 <style>
   :root {
-    --bg: #1e1f24;
-    --panel: #272930;
-    --panel-alt: #2f323b;
-    --border: #3a3e49;
-    --text: #e4e6eb;
-    --muted: #a4a9b6;
+    --bg: #181a20;
+    --sidebar: #20232b;
+    --panel: #252832;
+    --panel-alt: #2d313d;
+    --border: #363b49;
+    --text: #e6e8ee;
+    --muted: #9da4b5;
     --accent: #4a8ad4;
+    --accent-hover: #64a2eb;
     --accent-soft: rgba(74, 138, 212, 0.16);
+    --mark: rgba(245, 190, 65, 0.34);
+    --code-bg: #12141a;
+  }
+  body.light {
+    --bg: #f4f6fa;
+    --sidebar: #ffffff;
+    --panel: #ffffff;
+    --panel-alt: #eef2f8;
+    --border: #d4dbe6;
+    --text: #1c2230;
+    --muted: #58627a;
+    --accent: #2c6eb8;
+    --accent-hover: #1e5696;
+    --accent-soft: rgba(44, 110, 184, 0.12);
+    --mark: rgba(255, 214, 70, 0.55);
+    --code-bg: #e7ecf5;
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body {
     margin: 0;
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -23,78 +42,173 @@
     color: var(--text);
     display: flex;
     min-height: 100vh;
-    line-height: 1.6;
+    line-height: 1.65;
   }
   aside {
-    width: 270px;
-    background: var(--panel);
+    width: 310px;
+    background: var(--sidebar);
     border-right: 1px solid var(--border);
-    padding: 24px 18px;
+    padding: 18px 16px 32px;
     position: sticky;
     top: 0;
     height: 100vh;
     overflow-y: auto;
     flex-shrink: 0;
   }
-  .brand {
-    font-size: 20px;
-    font-weight: 700;
-    color: #fff;
-    margin-bottom: 4px;
+  .brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
   }
-  .brand-sub {
+  .brand { font-size: 20px; font-weight: 700; color: var(--text); }
+  .brand-sub { font-size: 11px; color: var(--muted); }
+  .theme-btn {
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 9px;
     font-size: 12px;
-    color: var(--muted);
-    margin-bottom: 22px;
+    cursor: pointer;
   }
-  nav a {
+  .theme-btn:hover { border-color: var(--accent); }
+  .search-wrap {
+    position: relative;
+    margin: 12px 0 14px;
+  }
+  #searchInput {
+    width: 100%;
+    padding: 9px 32px 9px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--code-bg);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+  }
+  #searchInput:focus { border-color: var(--accent); }
+  .search-kbd {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+    pointer-events: none;
+  }
+  #searchStats {
+    font-size: 11px;
+    color: var(--muted);
+    margin: 4px 2px 8px;
+    min-height: 16px;
+  }
+  #searchResults {
+    display: none;
+    max-height: 260px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--panel);
+    margin-bottom: 14px;
+  }
+  .sr-item {
+    display: block;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    text-decoration: none;
+    color: var(--text);
+    font-size: 12px;
+  }
+  .sr-item:last-child { border-bottom: none; }
+  .sr-item:hover { background: var(--accent-soft); }
+  .sr-cat { font-size: 10px; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+  .sr-snippet { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  details.nav-group { margin-bottom: 6px; }
+  details.nav-group summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    padding: 6px 6px;
+    border-radius: 5px;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+  }
+  details.nav-group summary:hover { background: var(--panel-alt); }
+  details.nav-group a {
     display: block;
     color: var(--muted);
     text-decoration: none;
-    padding: 7px 10px;
+    padding: 5px 10px 5px 16px;
     border-radius: 5px;
-    font-size: 13px;
-    margin-bottom: 2px;
+    font-size: 12.5px;
   }
-  nav a:hover {
-    background: var(--accent-soft);
-    color: #fff;
-  }
+  details.nav-group a:hover { background: var(--accent-soft); color: var(--text); }
   main {
     flex: 1;
-    max-width: 980px;
-    padding: 36px 48px 80px;
+    max-width: 1040px;
+    padding: 36px 52px 96px;
   }
-  h1 { font-size: 30px; margin-top: 0; color: #fff; }
-  h2 {
-    font-size: 21px;
+  .hero {
+    background: linear-gradient(135deg, var(--panel) 0%, var(--panel-alt) 100%);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 26px 28px;
+    margin-bottom: 28px;
+  }
+  .hero h1 { margin: 0 0 8px; font-size: 30px; }
+  .hero p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .badge {
+    font-size: 11.5px;
+    padding: 3px 9px;
+    border-radius: 99px;
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    border: 1px solid var(--border);
+  }
+  section.doc-section {
     margin-top: 42px;
+    scroll-margin-top: 20px;
+  }
+  section.doc-section h2 {
+    font-size: 22px;
+    margin: 0 0 12px;
     padding-bottom: 8px;
     border-bottom: 1px solid var(--border);
-    color: #fff;
   }
-  h3 { font-size: 16px; margin-top: 22px; color: #cfe2f8; }
-  p, li { color: var(--text); font-size: 14px; }
+  section.doc-section h3 {
+    font-size: 15.5px;
+    margin: 22px 0 8px;
+    color: var(--accent-hover);
+  }
+  p, li { font-size: 14px; }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 14px;
-    margin: 18px 0;
+    gap: 12px;
+    margin: 14px 0;
   }
   .card {
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 16px;
+    padding: 14px 16px;
   }
-  .card strong { color: #fff; display: block; margin-bottom: 6px; }
+  .card strong { display: block; margin-bottom: 5px; font-size: 14px; }
+  .card span { font-size: 13px; color: var(--muted); }
   table {
     width: 100%;
     border-collapse: collapse;
-    margin: 16px 0;
+    margin: 14px 0;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 8px;
     overflow: hidden;
   }
   th, td {
@@ -102,139 +216,510 @@
     padding: 9px 12px;
     border-bottom: 1px solid var(--border);
     font-size: 13px;
+    vertical-align: top;
   }
-  th { background: var(--panel-alt); color: #fff; }
-  kbd {
-    background: #17181c;
-    border: 1px solid #484d5b;
+  th { background: var(--panel-alt); font-weight: 600; }
+  kbd, code {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
     border-radius: 4px;
-    padding: 2px 6px;
-    font-family: Consolas, monospace;
+    padding: 1px 6px;
+    font-family: Consolas, ui-monospace, monospace;
     font-size: 12px;
-    color: #cfe2f8;
   }
   .tip {
     background: var(--accent-soft);
     border-left: 3px solid var(--accent);
-    padding: 12px 16px;
+    padding: 11px 15px;
     border-radius: 4px;
-    margin: 16px 0;
-    font-size: 13px;
+    margin: 14px 0;
+    font-size: 13.5px;
+  }
+  mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 2px; }
+  @media (max-width: 900px) {
+    body { flex-direction: column; }
+    aside { width: 100%; height: auto; position: static; }
+    main { padding: 24px 20px 60px; }
   }
 </style>
 </head>
 <body>
 <aside>
-  <div class="brand">Marina Studio</div>
-  <div class="brand-sub">Guía Oficial de Usuario · v1.0</div>
-  <nav>
-    <a href="#inicio">1. Primeros pasos</a>
-    <a href="#interfaz">2. Interfaz de 4 columnas</a>
-    <a href="#pinceles">3. Pinceles e importación .sut</a>
-    <a href="#capas">4. Capas Pro, Clipping y Bordes</a>
-    <a href="#comic">5. Estudio Cómic y Manga</a>
-    <a href="#studio3d">6. Estudio 3D y Conversión LT</a>
-    <a href="#animacion">7. Animación 2D EX y MP4/GIF</a>
-    <a href="#migrar">8. Asistente Migrar CSP</a>
-    <a href="#atajos">9. Atajos de teclado</a>
+  <div class="brand-row">
+    <div>
+      <div class="brand">Marina Studio</div>
+      <div class="brand-sub">Manual Oficial y Referencia · v1.0</div>
+    </div>
+    <button class="theme-btn" id="themeToggle" title="Cambiar tema">Claro / Oscuro</button>
+  </div>
+
+  <div class="search-wrap">
+    <input type="search" id="searchInput" placeholder="Buscar herramientas, atajos, 3D, .sut..." autocomplete="off">
+    <span class="search-kbd">/</span>
+  </div>
+  <div id="searchStats"></div>
+  <div id="searchResults"></div>
+
+  <nav id="tocNav">
+    <details class="nav-group" open>
+      <summary>I. Primeros pasos y Migración <span>▾</span></summary>
+      <a href="#primeros-pasos">Introducción y plantillas</a>
+      <a href="#tabletas">Tabletas gráficas y presión</a>
+      <a href="#migracion">Migrar desde Clip Studio / PS</a>
+    </details>
+    <details class="nav-group" open>
+      <summary>II. Interfaz y Paletas <span>▾</span></summary>
+      <a href="#layout-4col">Distribución de 4 columnas</a>
+      <a href="#paletas-ref">Referencia de todas las paletas</a>
+      <a href="#selection-launcher">Selection Launcher y barra inferior</a>
+    </details>
+    <details class="nav-group">
+      <summary>III. Herramientas y Pinceles <span>▾</span></summary>
+      <a href="#herramientas">Caja de herramientas</a>
+      <a href="#motores-pincel">Motores de pinceles y estabilizador</a>
+      <a href="#importar-sut">Importador nativo .sut</a>
+    </details>
+    <details class="nav-group">
+      <summary>IV. Capas, Máscaras y Fusión <span>▾</span></summary>
+      <a href="#capas-tipos">Tipos de capas y máscaras</a>
+      <a href="#capa-pro">Capa Pro: Clipping, Borde y Azul</a>
+      <a href="#modos-fusion">Modos de fusión (Referencia)</a>
+    </details>
+    <details class="nav-group">
+      <summary>V. Selección, Transformación y Warp <span>▾</span></summary>
+      <a href="#selecciones">Selecciones y máscaras</a>
+      <a href="#puppet-warp">Transformar, Licuar y Puppet Warp</a>
+    </details>
+    <details class="nav-group">
+      <summary>VI. Vector Lineart y Reglas <span>▾</span></summary>
+      <a href="#vector-lineart">Vector Lineart e Intersecciones</a>
+      <a href="#asistentes">Reglas, perspectiva y simetría</a>
+    </details>
+    <details class="nav-group">
+      <summary>VII. Estudio Cómic y Manga EX <span>▾</span></summary>
+      <a href="#vinetas">Viñetas y carpetas enmascaradas</a>
+      <a href="#tramas-globos">Tramas, bocadillos y líneas</a>
+      <a href="#multipagina">Gestor multipágina de tomos</a>
+    </details>
+    <details class="nav-group">
+      <summary>VIII. Estudio 3D + LT y Sombreado <span>▾</span></summary>
+      <a href="#studio-3d">Maniquí 3D, huesos, .OBJ y LT</a>
+      <a href="#shading-assist">Sombreado Automático (Shading Assist)</a>
+    </details>
+    <details class="nav-group">
+      <summary>IX. Animación 2D EX <span>▾</span></summary>
+      <a href="#animacion-timeline">Línea de tiempo, cebolla y curvas</a>
+      <a href="#xsheet-ffmpeg">Xsheet y exportación MP4/GIF</a>
+    </details>
+    <details class="nav-group">
+      <summary>X. Color, Formatos, Atajos y FAQ <span>▾</span></summary>
+      <a href="#color-formatos">Gestión de color y formatos</a>
+      <a href="#atajos">Lista completa de atajos</a>
+      <a href="#faq">FAQ, solución de problemas y glosario</a>
+    </details>
   </nav>
 </aside>
 
-<main>
-  <h1 id="inicio">Guía Completa de Marina Studio</h1>
-  <p><strong>Marina Studio</strong> es un estudio profesional todo terreno de ilustración digital, cómic/manga, referencia 3D y animación 2D sin límites de fotogramas ni suscripciones, diseñado con el flujo ágil de 4 columnas.</p>
-
-  <div class="grid">
-    <div class="card"><strong>Ilustración A4</strong>Lienzo 2480 × 3508 px a 300 dpi listo para impresión y pintura digital.</div>
-    <div class="card"><strong>Cómic / Manga B4</strong>Lienzo 3035 × 4299 px a 600 dpi ideal para entintado, viñetas y tramas.</div>
-    <div class="card"><strong>Webtoon</strong>Formato vertical continuo 800 × 12800 px para publicación digital.</div>
-    <div class="card"><strong>Animación 2D EX</strong>1920 × 1080 px a 24 fps con línea de tiempo ilimitada y FFmpeg integrado.</div>
+<main id="docMain">
+  <div class="hero">
+    <h1>Manual Completo de Marina Studio</h1>
+    <p>Documentación oficial, guía de flujos de trabajo y referencia técnica completa de ilustración digital, cómic/manga, estudio 3D con conversión a lineart y animación 2D ilimitada.</p>
+    <div class="badge-row">
+      <span class="badge">Sin suscripciones ni límites</span>
+      <span class="badge">Interfaz 4 columnas</span>
+      <span class="badge">Importador .sut</span>
+      <span class="badge">Estudio 3D + LT</span>
+      <span class="badge">Vector Lineart</span>
+      <span class="badge">Animación 2D EX + FFmpeg</span>
+    </div>
   </div>
 
-  <h2 id="interfaz">2. Interfaz y Distribución de 4 Columnas</h2>
-  <ul>
-    <li><strong>Barra superior de comandos:</strong> iconos directos para Nuevo, Abrir, Guardar, Deshacer/Rehacer, Pincel, Transparente, Relleno, Cuentagotas, Transformar, Deseleccionar, Espejo y Rotación, más accesos a <em>Animación</em>, <em>Importar .sut</em>, <em>Tema Claro/Oscuro</em>, <em>Migrar CSP</em> y <em>Layout CSP</em>.</li>
-    <li><strong>Columna izquierda exterior:</strong> <em>Paleta (Color Set)</em>, <em>Tool Sliders</em> (Tamaño y Opacidad compactos) y <em>Brush Size</em> (cuadrícula visual de círculos de 8 a 1000 px).</li>
-    <li><strong>Columna izquierda interior:</strong> <em>Opciones de herramienta</em>, <em>Quick Access</em> (Dibujo / Lienzo / Capas), <em>Cómic / Manga</em> y <em>Estudio 3D</em>.</li>
-    <li><strong>Columna derecha interior:</strong> <em>Caja de herramientas (Tool)</em> y <em>Preajustes de pincel (Sub Tool)</em>.</li>
-    <li><strong>Columna derecha exterior:</strong> <em>Rueda de color</em>, <em>Intermediate Color</em> (malla interactiva de 4 esquinas), <em>Propiedades de Capa Pro</em> y <em>Capas</em>.</li>
-    <li><strong>Selection Launcher:</strong> barra flotante que aparece automáticamente en la parte inferior del lienzo solo cuando hay una selección activa.</li>
-  </ul>
+  <!-- I. PRIMEROS PASOS -->
+  <section class="doc-section" id="primeros-pasos" data-cat="Primeros pasos">
+    <h2>1. Primeros pasos y Plantillas rápidas</h2>
+    <p>Al abrir <strong>Marina Studio</strong> verás la pantalla de inicio limpia con tus documentos recientes y cuatro plantillas de creación inmediata pensadas para los flujos más habituales:</p>
+    <div class="grid">
+      <div class="card"><strong>Ilustración A4</strong><span>2480 × 3508 px a 300 dpi. Espacio RGB sRGB de 8 bits listo para impresión o publicación.</span></div>
+      <div class="card"><strong>Cómic / Manga B4</strong><span>3035 × 4299 px a 600 dpi. Máxima nitidez para entintado, tramas y viñetas profesionales.</span></div>
+      <div class="card"><strong>Webtoon</strong><span>800 × 12800 px a 72 dpi. Tira vertical larga para lectura en móvil y plataformas web.</span></div>
+      <div class="card"><strong>Animación 2D EX</strong><span>1920 × 1080 px a 24 fps. Abre automáticamente la línea de tiempo y piel de cebolla abajo.</span></div>
+    </div>
+    <p>Para crear un lienzo con medidas personalizadas usa <kbd>Ctrl</kbd>+<kbd>N</kbd>, o arrastra cualquier imagen (<code>.png</code>, <code>.jpg</code>, <code>.psd</code>, <code>.kra</code>, <code>.webp</code>) directamente sobre la ventana.</p>
+  </section>
 
-  <h2 id="pinceles">3. Pinceles e Importación de archivos .sut</h2>
-  <p>Marina Studio incluye un <strong>importador nativo de pinceles <code>.sut</code></strong>:</p>
-  <ol>
-    <li>Pulsa el botón <strong>Importar .sut</strong> en la barra superior (o desde el asistente <em>Migrar CSP</em>).</li>
-    <li>Selecciona uno o varios archivos <code>.sut</code> de tu equipo.</li>
-    <li>Marina Studio lee la base SQLite interna del pincel (nombre, tamaño, opacidad, dureza y punta embebida) y genera un pincel nativo listo para dibujar al instante.</li>
-  </ol>
-  <div class="tip"><strong>Truco:</strong> pulsa <kbd>C</kbd> mientras usas cualquier pincel para alternar a <em>Color Transparente</em> (borrador con la misma textura del pincel activo).</div>
+  <section class="doc-section" id="tabletas" data-cat="Primeros pasos">
+    <h2>2. Tabletas gráficas, presión e inclinación</h2>
+    <p>Marina Studio soporta tabletas Wacom, Huion, XP-Pen, Gaomon, Surface y pantallas táctiles con presión, inclinación (<em>tilt</em>) y rotación del lápiz.</p>
+    <ul>
+      <li><strong>API de tableta en Windows:</strong> ve a <em>Preferencias → Configurar Marina Studio → Ajustes de la tableta</em> para alternar entre <strong>WinTab</strong> (recomendado para Wacom/Huion/XP-Pen con driver oficial) y <strong>Windows 8+ Pointer Input (Windows Ink)</strong> (recomendado para Surface o si notas desfase del cursor).</li>
+      <li><strong>Curva de presión global:</strong> ajusta la sensibilidad del lápiz desde la misma ventana para hacer el trazo más suave o más firme sin editar cada pincel.</li>
+      <li><strong>Comprobador de tableta:</strong> incluye un lienzo de diagnóstico que registra eventos de presión y coordenadas para detectar conflictos de drivers.</li>
+    </ul>
+  </section>
 
-  <h2 id="capas">4. Propiedades de Capa Pro (Clipping Mask, Borde y Boceto Azul)</h2>
-  <p>El panel <strong>Capa Pro</strong> integrado encima/junto a Capas resuelve en 1 clic las acciones más usadas en ilustración y manga:</p>
-  <ul>
-    <li><strong>Recortar a capa inferior (Clipping Mask):</strong> crea automáticamente el grupo de recorte con Heredar Alfa activado.</li>
-    <li><strong>Efecto de Borde:</strong> añade un contorno limpio (negro o blanco, grosor configurable) alrededor de todos los píxeles visibles de la capa activa.</li>
-    <li><strong>Boceto Azul (Color de capa):</strong> tiñe instantáneamente tu capa de boceto en azul manga (<code>#3b8eea</code>) para entintar encima con comodidad.</li>
-  </ul>
+  <section class="doc-section" id="migracion" data-cat="Primeros pasos">
+    <h2>3. Migrar desde Clip Studio Paint, Photoshop o SAI</h2>
+    <p>Pulsa el botón <strong>Migrar CSP</strong> en la barra superior para abrir el asistente de migración:</p>
+    <ul>
+      <li><strong>Espacios base preconfigurados:</strong> elige entre <em>4 Columnas Pro</em>, <em>Ilustración Clásica</em> o <em>Animación 2D EX</em>.</li>
+      <li><strong>Colocación visual por panel:</strong> decide al instante en qué lado (Izquierda, Derecha u Oculto) quieres <em>Herramientas</em>, <em>Subherramientas</em>, <em>Rueda de color</em>, <em>Capas</em>, <em>Paleta</em>, <em>Tamaño de pincel</em> y <em>Quick Access</em>.</li>
+      <li><strong>Atajos familiares:</strong> Marina Studio activa de serie los atajos clásicos (<kbd>B</kbd> pincel, <kbd>C</kbd> color transparente, <kbd>G</kbd> relleno, <kbd>M</kbd> marco, <kbd>L</kbd> lazo, <kbd>Ctrl+T</kbd> transformar, <kbd>Ctrl+D</kbd> deseleccionar, <kbd>H</kbd> espejo).</li>
+      <li><strong>Intercambio de archivos:</strong> abre y guarda archivos <code>.psd</code> con capas, grupos y modos de fusión para mover proyectos entre programas sin pérdida.</li>
+    </ul>
+  </section>
 
-  <h2 id="comic">5. Estudio Cómic y Manga</h2>
-  <p>Desde la pestaña <strong>Cómic / Manga</strong> puedes generar en 1 clic:</p>
-  <ul>
-    <li><strong>Viñetas automáticas:</strong> crea marcos de viñeta con borde negro limpio en plantillas <em>Marco único</em>, <em>2×2</em>, <em>3×2</em> o <em>Dividir Horizontal / Vertical</em>.</li>
-    <li><strong>Tramas (Screentones):</strong> genera capas de trama de puntos o líneas con densidad (LPI) y ángulo configurables (45° clásico de manga), respetando tu selección activa si existe.</li>
-    <li><strong>Bocadillos / Globos de texto:</strong> genera globos vectoriales/raster limpios (<em>Óvalo con cola</em>, <em>Nube</em>, <em>Grito</em>, <em>Caja narración</em>) con relleno blanco y borde negro.</li>
-    <li><strong>Líneas de acción y enfoque:</strong> genera <em>Focus Lines</em> radiales (efecto impacto manga) o <em>Speed Lines</em> paralelas en una capa transparente nueva.</li>
-  </ul>
+  <!-- II. INTERFAZ Y PALETAS -->
+  <section class="doc-section" id="layout-4col" data-cat="Interfaz y Paletas">
+    <h2>4. Distribución de 4 columnas y Temas Oscuro / Claro</h2>
+    <p>La interfaz está organizada para mantener el lienzo amplio y todos los controles críticos a un solo clic:</p>
+    <table>
+      <thead><tr><th>Zona</th><th>Paneles incluidos</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Barra superior</strong></td><td>Barra de comandos de solo iconos + <code>Animación</code>, <code>Claro/Oscuro</code>, <code>Importar .sut</code>, <code>Pro EX ▾</code>, <code>Migrar CSP</code>, <code>Guía</code> y <code>Layout CSP</code>.</td></tr>
+        <tr><td><strong>Izquierda exterior</strong></td><td><em>Paleta (Color Set)</em> arriba → <em>Tool Sliders</em> (Tamaño + Opacidad) en medio → <em>Brush Size</em> (cuadrícula de 5 columnas) abajo.</td></tr>
+        <tr><td><strong>Izquierda interior</strong></td><td><em>Opciones de herramienta</em> arriba → pestañas <em>Quick Access</em>, <em>Cómic / Manga</em>, <em>Estudio 3D + LT</em> y <em>Organizar</em> abajo.</td></tr>
+        <tr><td><strong>Derecha interior</strong></td><td><em>Caja de herramientas (Tool)</em> arriba → <em>Preajustes de pincel (Sub Tool)</em> con vista de trazos abajo.</td></tr>
+        <tr><td><strong>Derecha exterior</strong></td><td><em>Rueda de color</em> arriba → pestañas <em>Intermediate Color</em> y <em>Vista general (Navegador)</em> en medio → <em>Capas</em> abajo.</td></tr>
+      </tbody>
+    </table>
+    <div class="tip"><strong>Tema Oscuro / Claro instantáneo:</strong> pulsa el botón <code>Claro</code> / <code>Oscuro</code> en la barra superior para cambiar toda la interfaz sin reiniciar.</div>
+  </section>
 
-  <h2 id="studio3d">6. Estudio 3D y Conversión a Lineart (LT)</h2>
-  <p>El panel <strong>Estudio 3D</strong> incorpora un visor interactivo con <strong>maniquí humano articulado 3D</strong> y cargador de modelos <code>.obj</code>:</p>
-  <ul>
-    <li><strong>Control de cámara:</strong> arrastra con el ratón para orbitar 360°, rueda del ratón para acercar/alejar, y deslizador de luz direccional.</li>
-    <li><strong>Poses predefinidas + carga <code>.obj</code>:</strong> cambia entre <em>De pie</em>, <em>Acción</em>, <em>Sentado</em>, <em>Salto</em> o carga cualquier modelo <code>.obj</code> externo (manos, cabezas, edificios, vehículos).</li>
-    <li><strong>Estampar 3D en lienzo:</strong> vuelca el render 3D sombreado directamente a una capa de referencia nueva.</li>
-    <li><strong>Convertir a Lineart (LT):</strong> aplica detección de bordes (Sobel) sobre el render 3D para extraer <strong>líneas negras limpias sobre fondo transparente</strong> listas para entintar o colorear.</li>
-  </ul>
+  <section class="doc-section" id="paletas-ref" data-cat="Interfaz y Paletas">
+    <h2>5. Referencia completa de paletas</h2>
+    <ul>
+      <li><strong>Brush Size:</strong> cuadrícula visual de 25 círculos escalados (8 a 1000 px) para cambiar el tamaño del pincel de un clic.</li>
+      <li><strong>Tool Sliders:</strong> dos deslizadores ultracompactos sincronizados en vivo con el tamaño (<code>px</code>) y la opacidad (<code>%</code>) del pincel activo.</li>
+      <li><strong>Intermediate Color:</strong> malla interactiva 9×7 que interpola bilinealmente 4 colores de esquina. Haz clic en cualquiera de las 4 esquinas para guardar tu color activo y haz clic en cualquier casilla interior para recoger ese tono exacto.</li>
+      <li><strong>Quick Access:</strong> 3 pestañas (<em>Dibujo</em>, <em>Lienzo</em>, <em>Capas</em>) con botones directos para deshacer, rehacer, limpiar, transparente, transformar, espejo, rotación, nueva capa/vector/carpeta y combinar.</li>
+      <li><strong>Vista general (Navegador):</strong> miniatura en vivo del lienzo completo para orientarte al trabajar con zoom alto.</li>
+      <li><strong>Paleta emergente en lienzo:</strong> haz <strong>clic derecho</strong> sobre el lienzo para abrir la rueda radial rápida de colores y pinceles favoritos bajo el cursor.</li>
+    </ul>
+  </section>
 
-  <h2 id="animacion">7. Animación 2D EX y Exportación Directa MP4 / GIF</h2>
-  <p>Marina Studio ofrece animación 2D sin límite de fotogramas y con <strong><code>ffmpeg.exe</code> integrado y autoconfigurado</strong>:</p>
-  <ul>
-    <li>Activa el botón <strong>Animación</strong> en la barra superior (o crea un lienzo con la tarjeta <em>Animación 2D EX</em>).</li>
-    <li>Usa <em>Línea de tiempo</em>, <em>Piel de cebolla</em> y <em>Curvas de animación</em> en la zona inferior.</li>
-    <li>Ve a <strong>Archivo → Renderizar animación</strong> (o pulsa el botón rápido de exportación) para generar <strong>MP4, GIF o WebM</strong> directamente sin tener que instalar ni configurar rutas de FFmpeg.</li>
-  </ul>
+  <section class="doc-section" id="selection-launcher" data-cat="Interfaz y Paletas">
+    <h2>6. Selection Launcher y Barra inferior del lienzo</h2>
+    <p><strong>Selection Launcher:</strong> cada vez que creas una selección en el lienzo aparece automáticamente una barra flotante centrada en la parte inferior (sin tapar tu dibujo) con accesos directos a <em>Deseleccionar</em>, <em>Invertir</em>, <em>Rellenar</em>, <em>Borrar</em>, <em>Transformar</em> y <em>Recortar al área</em>. Al deseleccionar desaparece sola.</p>
+    <p><strong>Barra inferior del lienzo:</strong> situada en la barra de estado, ofrece controles instantáneos de rotación (<kbd>⟲</kbd> <kbd>0°</kbd> <kbd>⟳</kbd>), espejo horizontal (<code>⇄ Espejo</code>), <code>100%</code> y modo solo lienzo (<kbd>Tab</kbd>).</p>
+  </section>
 
-  <h2 id="migrar">8. Herramientas Pro EX (Vector Lineart, Shading Assist, Puppet Warp, Multipágina y Xsheet)</h2>
-  <p>Desde el menú <strong>Pro EX ▾</strong> en la barra superior accedes a todas las herramientas avanzadas:</p>
-  <ul>
-    <li><strong>Vector Lineart (Borrador por Intersecciones):</strong> dibuja trazos vectoriales, borra sobrantes exactamente hasta el cruce con otra línea, engrosa/adelgaza tramos locales y vuelca el lineart en alta resolución al lienzo.</li>
-    <li><strong>Sombreado Automático (Shading Assist):</strong> elige ángulo de luz, profundidad y tono (Anime frío, Atardecer cálido o Manga neutro) para generar automáticamente una capa de sombra en modo <em>Multiplicar</em>.</li>
-    <li><strong>Deformación de Marioneta (Puppet Warp):</strong> coloca pines sobre tu personaje y arrástralos para deformarlo suavemente en tiempo real.</li>
-    <li><strong>Gestor Multipágina Cómic / Manga EX:</strong> gestiona todas las páginas de un tomo en una carpeta, crea páginas B4 a 600 dpi numeradas automáticamente y ábrelas con doble clic.</li>
-    <li><strong>Hoja de Exposición (Xsheet) y Exportar MP4/GIF:</strong> tabla vertical clásica de fotogramas + exportación directa en 1 clic con FFmpeg integrado.</li>
-    <li><strong>Estudio 3D + LT mejorado:</strong> además de las 5 poses y carga <code>.obj</code>, incluye controles individuales de huesos (cabeza, torso, brazos, piernas), proporciones corporales (altura/hombros) y <em>Perspectiva Manga (FOV)</em>.</li>
-  </ul>
+  <!-- III. HERRAMIENTAS Y PINCELES -->
+  <section class="doc-section" id="herramientas" data-cat="Herramientas y Pinceles">
+    <h2>7. Caja de herramientas</h2>
+    <table>
+      <thead><tr><th>Herramienta</th><th>Uso principal</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Pincel a mano alzada (<kbd>B</kbd>)</strong></td><td>Dibujo, entintado, pintura, borrador con textura (<kbd>C</kbd>) y mezcla.</td></tr>
+        <tr><td><strong>Línea / Rectángulo / Elipse / Polígono / Bézier</strong></td><td>Trazos geométricos y curvas vectoriales limpias.</td></tr>
+        <tr><td><strong>Bote de relleno (<kbd>G</kbd>) y Cerrar y Rellenar</strong></td><td>Relleno plano rápido con soporte de capas de referencia y cierre de huecos.</td></tr>
+        <tr><td><strong>Degradado</strong></td><td>Degradados lineales, radiales, cónicos y bilineales.</td></tr>
+        <tr><td><strong>Cuentagotas (<kbd>I</kbd>)</strong></td><td>Captura el color del lienzo o de la capa actual.</td></tr>
+        <tr><td><strong>Mover (<kbd>K</kbd>) y Transformar (<kbd>Ctrl+T</kbd>)</strong></td><td>Mover, escalar, rotar, perspectiva, malla, jaula y licuar.</td></tr>
+        <tr><td><strong>Selección (<kbd>M</kbd> / <kbd>L</kbd>)</strong></td><td>Marco rectangular, elíptico, poligonal, lazo, varita contigua y por color similar.</td></tr>
+        <tr><td><strong>Asistente y Reglas</strong></td><td>Perspectiva de 1, 2 y 3 puntos, elipses, líneas paralelas y punto de fuga.</td></tr>
+        <tr><td><strong>Texto</strong></td><td>Cajas de texto SVG para títulos y bocadillos de cómic.</td></tr>
+      </tbody>
+    </table>
+  </section>
 
-  <h2>9. Asistente «Migrar CSP»</h2>
-  <p>Pulsa <strong>Migrar CSP</strong> en la barra superior para elegir tu distribución preferida (<em>4 Columnas Pro</em>, <em>Ilustración Clásica</em>, <em>Animación EX</em>) o recolocar individualmente cada panel a izquierda, derecha u oculto.</p>
+  <section class="doc-section" id="motores-pincel" data-cat="Herramientas y Pinceles">
+    <h2>8. Motores de pinceles y Estabilizador</h2>
+    <p>Pulsa <kbd>F5</kbd> para abrir el editor completo de pinceles. Marina Studio incluye más de una docena de motores independientes:</p>
+    <ul>
+      <li><strong>Pixel Engine:</strong> entintado limpio (G-Pen, Maru-Pen), lápices con textura, marcadores y aerógrafos.</li>
+      <li><strong>Color Smudge (Mezcla):</strong> difuminado y mezcla pictórica en vivo estilo óleo y acuarela.</li>
+      <li><strong>MyPaint Engine:</strong> pinceles orgánicos con respuesta natural a velocidad y presión.</li>
+      <li><strong>Bristle / Chalk / Hatching / Shape:</strong> cerdas realistas, tiza, achurado automático y formas rápidas.</li>
+    </ul>
+    <h3>Estabilizador de trazo</h3>
+    <p>En el panel <em>Opciones de herramienta</em> (con el pincel activo) selecciona el modo de suavizado: <strong>Ninguno</strong> (boceto rápido), <strong>Básico</strong>, <strong>Ponderado</strong> (equilibrado) o <strong>Estabilizador</strong> (máxima precisión para lineart de manga con retraso configurable).</p>
+  </section>
 
-  <h2 id="atajos">9. Atajos de teclado principales</h2>
-  <table>
-    <thead><tr><th>Acción</th><th>Atajo</th></tr></thead>
-    <tbody>
-      <tr><td>Pincel</td><td><kbd>B</kbd></td></tr>
-      <tr><td>Alternar Color Transparente (Goma con textura)</td><td><kbd>C</kbd></td></tr>
-      <tr><td>Bote de relleno</td><td><kbd>G</kbd></td></tr>
-      <tr><td>Cuentagotas</td><td><kbd>I</kbd></td></tr>
-      <tr><td>Mover capa</td><td><kbd>K</kbd></td></tr>
-      <tr><td>Selección rectangular / Lazo</td><td><kbd>M</kbd> / <kbd>L</kbd></td></tr>
-      <tr><td>Transformar (Escalar / Rotar)</td><td><kbd>Ctrl</kbd> + <kbd>T</kbd></td></tr>
-      <tr><td>Deseleccionar</td><td><kbd>Ctrl</kbd> + <kbd>D</kbd></td></tr>
-      <tr><td>Espejo horizontal del lienzo</td><td><kbd>H</kbd></td></tr>
-      <tr><td>Deshacer / Rehacer</td><td><kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td></tr>
-      <tr><td>Modo solo lienzo</td><td><kbd>Tab</kbd></td></tr>
-    </tbody>
-  </table>
+  <section class="doc-section" id="importar-sut" data-cat="Herramientas y Pinceles">
+    <h2>9. Importador nativo de pinceles .sut</h2>
+    <p>Marina Studio lee directamente archivos <code>.sut</code> de Clip Studio Paint:</p>
+    <ol>
+      <li>Pulsa <strong>Importar .sut</strong> en la barra superior.</li>
+      <li>Elige uno o varios archivos <code>.sut</code> de tu disco.</li>
+      <li>El importador analiza la base SQLite interna del archivo, extrae el nombre, tamaño base, opacidad y la punta PNG embebida (si contiene una), y registra automáticamente un nuevo pincel <code>[CSP] Nombre</code> en tus preajustes listo para dibujar.</li>
+    </ol>
+  </section>
+
+  <!-- IV. CAPAS -->
+  <section class="doc-section" id="capas-tipos" data-cat="Capas y Máscaras">
+    <h2>10. Tipos de capas y máscaras</h2>
+    <ul>
+      <li><strong>Capa de dibujo (Raster):</strong> capa estándar de píxeles para boceto, tinta y color.</li>
+      <li><strong>Capa vectorial:</strong> formas, texto y curvas editables sin pérdida de resolución.</li>
+      <li><strong>Capa de grupo (Carpeta):</strong> organiza capas y permite recortar (<em>Clipping</em>) sobre la capa base del grupo.</li>
+      <li><strong>Capa de filtro / relleno:</strong> ajustes no destructivos (curvas, niveles, mapa de degradado, color sólido, patrones y tramas).</li>
+      <li><strong>Máscaras:</strong> máscara de transparencia (oculta sin borrar), máscara de filtro, máscara de transformación (animable) y máscara de coloración automática (<em>Colorize Mask</em>).</li>
+    </ul>
+  </section>
+
+  <section class="doc-section" id="capa-pro" data-cat="Capas y Máscaras">
+    <h2>11. Capa Pro: Clipping Mask, Efecto de Borde y Boceto Azul</h2>
+    <p>En la pestaña <strong>Cómic / Manga → Capa Pro (1 clic)</strong> dispones de atajos directos:</p>
+    <ul>
+      <li><strong>Recortar a capa inferior (Clipping):</strong> crea automáticamente el grupo de recorte con Heredar Alfa activado.</li>
+      <li><strong>Borde Blanco / Borde Negro:</strong> genera una capa de contorno nítido (2–16 px) detrás de la capa activa, ideal para pegatinas, personajes y efectos de manga.</li>
+      <li><strong>Color de Capa: Boceto Azul:</strong> convierte los trazos de la capa activa en azul de boceto (<code>#3b8eea</code>) para entintar encima con claridad.</li>
+    </ul>
+  </section>
+
+  <section class="doc-section" id="modos-fusion" data-cat="Capas y Máscaras">
+    <h2>12. Modos de fusión (Referencia rápida)</h2>
+    <table>
+      <thead><tr><th>Modo</th><th>Efecto y uso habitual</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Normal</strong></td><td>Opacidad estándar sin mezcla matemática.</td></tr>
+        <tr><td><strong>Multiplicar (Multiply)</strong></td><td>Oscurece multiplicando colores; el blanco se vuelve transparente. Ideal para <strong>sombras</strong> y <em>lineart</em> escaneado.</td></tr>
+        <tr><td><strong>Trama (Screen) / Añadir (Add)</strong></td><td>Ilumina sumando luz; el negro se vuelve transparente. Ideal para <strong>brillos, magia, ojos y luz solar</strong>.</td></tr>
+        <tr><td><strong>Superponer (Overlay) / Luz suave</strong></td><td>Aumenta el contraste respetando luces y sombras. Ideal para dar ambiente y temperatura de color.</td></tr>
+        <tr><td><strong>Color / Tono / Saturación</strong></td><td>Cambia el color manteniendo la luminosidad original (muy útil para colorear bocetos en escala de grises).</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- V. SELECCIONES Y WARP -->
+  <section class="doc-section" id="selecciones" data-cat="Selecciones y Deformación">
+    <h2>13. Selecciones y máscaras de selección</h2>
+    <p>Crea selecciones con <kbd>M</kbd> (rectangular), <kbd>L</kbd> (lazo) o la varita mágica. Mantén <kbd>Shift</kbd> para sumar áreas, <kbd>Alt</kbd> para restar y usa el <strong>Selection Launcher</strong> inferior para invertir, rellenar, borrar, transformar o recortar en 1 clic.</p>
+  </section>
+
+  <section class="doc-section" id="puppet-warp" data-cat="Selecciones y Deformación">
+    <h2>14. Transformar, Licuar y Deformación de Marioneta (Puppet Warp)</h2>
+    <ul>
+      <li><strong>Transformación (<kbd>Ctrl+T</kbd>):</strong> en <em>Opciones de herramienta</em> puedes cambiar entre <em>Libre</em>, <em>Perspectiva</em>, <em>Malla (Warp)</em>, <em>Jaula (Cage)</em> y <em>Licuar (Liquify)</em>.</li>
+      <li><strong>Deformación de Marioneta (Puppet Warp):</strong> abre <strong>Pro EX ▾ → Deformación de Marioneta (Puppet Warp)</strong>. Haz clic sobre tu personaje para colocar pines de anclaje (cabeza, hombros, codos, cintura) y arrastra cualquier pin para re-posar tu dibujo suavemente en tiempo real; pulsa <em>Aplicar al lienzo</em> para crear la capa deformada.</li>
+    </ul>
+  </section>
+
+  <!-- VI. VECTOR LINEART Y REGLAS -->
+  <section class="doc-section" id="vector-lineart" data-cat="Vector Lineart y Reglas">
+    <h2>15. Vector Lineart y Borrador por Intersecciones</h2>
+    <p>Abre <strong>Pro EX ▾ → Vector Lineart (Borrador por Intersecciones)</strong> para entintar con la mecánica clásica de vectores de manga:</p>
+    <ul>
+      <li><strong>Pluma Vector:</strong> dibuja trazos limpios con grosor configurable.</li>
+      <li><strong>Borrador por Intersecciones:</strong> haz clic o pasa el cursor sobre cualquier línea que sobresalga de un cruce; el motor calcula el punto exacto de intersección y elimina solo el sobrante.</li>
+      <li><strong>+ Engrosar / - Adelgazar:</strong> pasa el cursor por cualquier tramo de una línea ya dibujada para modular su grosor localmente.</li>
+      <li><strong>Volcar Lineart al Lienzo:</strong> renderiza el dibujo vectorial en alta resolución con antialiasing sobre una nueva capa transparente del documento activo.</li>
+    </ul>
+  </section>
+
+  <section class="doc-section" id="asistentes" data-cat="Vector Lineart y Reglas">
+    <h2>16. Reglas, Asistentes de Perspectiva y Simetría</h2>
+    <ul>
+      <li><strong>Asistentes de perspectiva:</strong> selecciona la herramienta <em>Asistente</em> para colocar puntos de fuga (1, 2 o 3 puntos), cuadrículas de perspectiva, elipses concéntricas o líneas paralelas; activa <em>Ajustar a asistentes</em> en las opciones del pincel para que tus trazos sigan las guías automáticamente.</li>
+      <li><strong>Simetría horizontal / vertical y multipincel:</strong> activa los botones de espejo en la barra superior o usa la herramienta <em>Multipincel</em> para dibujar mandalas, rostros simétricos y ornamentos.</li>
+    </ul>
+  </section>
+
+  <!-- VII. CÓMIC Y MANGA EX -->
+  <section class="doc-section" id="vinetas" data-cat="Cómic y Manga EX">
+    <h2>17. Viñetas automáticas y Carpetas Enmascaradas</h2>
+    <p>En la pestaña <strong>Cómic / Manga</strong> puedes generar estructuras completas de página en 1 clic:</p>
+    <ul>
+      <li><strong>Marco 1×1, 2×2, 3×2 Manga y 1×3 Tira:</strong> dibuja el marco de viñetas con el grosor de borde elegido.</li>
+      <li><strong>Carpetas Enmascaradas (2×2):</strong> crea 4 grupos independientes (<code>Viñeta 1..4</code>), cada uno con su base blanca y capa de dibujo con recorte alfa activado para que tus trazos nunca se salgan del borde de su viñeta.</li>
+    </ul>
+  </section>
+
+  <section class="doc-section" id="tramas-globos" data-cat="Cómic y Manga EX">
+    <h2>18. Tramas (Screentones), Bocadillos y Líneas de acción</h2>
+    <ul>
+      <li><strong>Tramas en 1 clic:</strong> elige entre <em>Puntos 45° (Manga)</em>, <em>Líneas horizontales</em>, <em>Diagonal 45°</em> o <em>Trama cruzada</em>, ajusta paso y grosor, y aplícala sobre tu selección activa o sobre la página completa.</li>
+      <li><strong>Bocadillos:</strong> genera en 1 clic <em>Globo Óvalo con cola</em>, <em>Nube de pensamiento</em>, <em>Grito / Explosión</em> o <em>Caja de narración</em> en una capa nueva lista para mover con <kbd>K</kbd> o escalar con <kbd>Ctrl+T</kbd>.</li>
+      <li><strong>Líneas de acción:</strong> genera <em>Líneas de enfoque radiales</em> (impacto manga) o <em>Líneas de velocidad horizontales</em> en una capa transparente dedicada.</li>
+    </ul>
+  </section>
+
+  <section class="doc-section" id="multipagina" data-cat="Cómic y Manga EX">
+    <h2>19. Gestor Multipágina de Cómic / Manga EX</h2>
+    <p>Abre <strong>Pro EX ▾ → Gestor Multipágina Cómic / Manga EX</strong> para administrar capítulos y tomos completos:</p>
+    <ul>
+      <li>Selecciona la carpeta de tu historia (por defecto <code>Documentos/MarinaStudio_Comics</code>).</li>
+      <li>Pulsa <strong>+ Nueva Página Manga B4</strong> para crear páginas numeradas automáticamente (<code>Pagina_01.kra</code>, <code>Pagina_02.kra</code>...) a 600 dpi.</li>
+      <li>Haz doble clic sobre cualquier página del listado para abrirla y editarla al instante.</li>
+    </ul>
+  </section>
+
+  <!-- VIII. ESTUDIO 3D Y SHADING -->
+  <section class="doc-section" id="studio-3d" data-cat="Estudio 3D y Sombreado">
+    <h2>20. Estudio 3D articulado, modelos .OBJ y Conversión a Lineart (LT)</h2>
+    <p>Abre la pestaña <strong>Estudio 3D + LT</strong> en la columna izquierda interior:</p>
+    <ul>
+      <li><strong>Maniquí 3D articulado:</strong> elige entre 5 poses rápidas (<em>De pie</em>, <em>Acción</em>, <em>Sentado</em>, <em>Salto dinámico</em>, <em>Guardia</em>) y ajusta individualmente <em>Cabeza, Torso, Brazo Izq/Der, Pierna Izq/Der</em>, además de <em>Altura</em>, <em>Hombros</em> y <em>Perspectiva Manga (FOV)</em>.</li>
+      <li><strong>Cargar modelos .OBJ:</strong> importa cualquier archivo Wavefront <code>.obj</code> (manos, cabezas, edificios, vehículos, muebles) para usarlo como referencia de perspectiva e iluminación.</li>
+      <li><strong>Cámara y luz:</strong> arrastra con el ratón para orbitar 360°, usa la rueda para zoom y mueve el deslizador de <em>Luz °</em>.</li>
+      <li><strong>Estampar 3D / Lineart (LT):</strong> vuelca el render sombreado a una capa nueva o extrae automáticamente líneas negras limpias sobre fondo transparente mediante detección de bordes Sobel.</li>
+    </ul>
+  </section>
+
+  <section class="doc-section" id="shading-assist" data-cat="Estudio 3D y Sombreado">
+    <h2>21. Sombreado Automático (Shading Assist)</h2>
+    <p>Selecciona tu capa de color base y abre <strong>Pro EX ▾ → Sombreado Automático (Shading Assist)</strong>. Define el ángulo de la fuente de luz (0–360°), la profundidad de sombra en píxeles y el tono (<em>Fría Anime</em>, <em>Cálida Atardecer</em> o <em>Neutra Manga</em>). Marina Studio generará automáticamente una capa de sombra en modo <em>Multiplicar</em> lista para refinar o difuminar.</p>
+  </section>
+
+  <!-- IX. ANIMACIÓN 2D EX -->
+  <section class="doc-section" id="animacion-timeline" data-cat="Animación 2D EX">
+    <h2>22. Animación 2D EX: Línea de tiempo, Piel de cebolla y Curvas</h2>
+    <p>Pulsa el botón <strong>Animación</strong> en la barra superior (o crea un documento desde la tarjeta <em>Animación 2D EX</em>) para desplegar el espacio de animación sin límite de fotogramas:</p>
+    <ul>
+      <li><strong>Línea de tiempo:</strong> crea fotogramas clave vacíos o duplicados en cualquier capa, arrastra fotogramas para ajustar el ritmo (<em>timing</em>) y añade pistas de audio sincronizadas.</li>
+      <li><strong>Piel de cebolla (Onion Skin):</strong> activa el icono de bombilla en tu capa para ver los fotogramas anteriores en rojo y los posteriores en verde con opacidad ajustable.</li>
+      <li><strong>Curvas de animación:</strong> anima opacidad y transformaciones suaves con curvas Bézier entre fotogramas clave.</li>
+    </ul>
+  </section>
+
+  <section class="doc-section" id="xsheet-ffmpeg" data-cat="Animación 2D EX">
+    <h2>23. Hoja de Exposición (Xsheet) y Exportación directa MP4 / GIF</h2>
+    <p>Abre <strong>Pro EX ▾ → Hoja de Exposición (Xsheet) y Exportar MP4/GIF</strong> para navegar fotograma a fotograma en formato vertical tradicional y lanzar la exportación en 1 clic.</p>
+    <div class="tip"><strong>FFmpeg ya integrado:</strong> Marina Studio incluye y autoconfigura <code>ffmpeg.exe</code> al arrancar. Puedes exportar directamente a <strong>MP4 (H.264)</strong>, <strong>GIF animado</strong>, <strong>WebM</strong> o secuencia de PNG sin instalar nada externo.</div>
+  </section>
+
+  <!-- X. COLOR, FORMATOS, ATAJOS Y FAQ -->
+  <section class="doc-section" id="color-formatos" data-cat="Color, Formatos y Atajos">
+    <h2>24. Gestión de color y Formatos compatibles</h2>
+    <ul>
+      <li><strong>Espacios de color:</strong> RGB, CMYK (imprenta), Lab, Escala de grises, XYZ y YCbCr en 8, 16 y 32 bits flotantes (HDR) con perfiles ICC y <em>Soft Proofing</em> (<kbd>Ctrl+Y</kbd>).</li>
+      <li><strong>Formatos soportados:</strong> <code>.kra</code> (nativo completo), <code>.psd</code> (Photoshop/CSP), <code>.ora</code>, <code>.png</code>, <code>.jpg</code>, <code>.webp</code>, <code>.tiff</code>, <code>.exr</code>, <code>.pdf</code>, <code>.svg</code>, <code>.gif</code>, <code>.mp4</code>, <code>.sut</code> (pinceles) y <code>.obj</code> (3D).</li>
+    </ul>
+  </section>
+
+  <section class="doc-section" id="atajos" data-cat="Color, Formatos y Atajos">
+    <h2>25. Lista completa de atajos de teclado</h2>
+    <table>
+      <thead><tr><th>Categoría</th><th>Acción</th><th>Atajo</th></tr></thead>
+      <tbody>
+        <tr><td>Archivo</td><td>Nuevo / Abrir / Guardar</td><td><kbd>Ctrl+N</kbd> / <kbd>Ctrl+O</kbd> / <kbd>Ctrl+S</kbd></td></tr>
+        <tr><td>Edición</td><td>Deshacer / Rehacer</td><td><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Shift+Z</kbd></td></tr>
+        <tr><td>Edición</td><td>Copiar / Pegar / Limpiar capa</td><td><kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd> / <kbd>Supr</kbd></td></tr>
+        <tr><td>Herramientas</td><td>Pincel / Color Transparente (Goma)</td><td><kbd>B</kbd> / <kbd>C</kbd></td></tr>
+        <tr><td>Herramientas</td><td>Rellenar / Cuentagotas / Mover</td><td><kbd>G</kbd> / <kbd>I</kbd> / <kbd>K</kbd></td></tr>
+        <tr><td>Selección</td><td>Marco / Lazo / Deseleccionar / Invertir</td><td><kbd>M</kbd> / <kbd>L</kbd> / <kbd>Ctrl+D</kbd> / <kbd>Ctrl+Shift+I</kbd></td></tr>
+        <tr><td>Transformar</td><td>Transformación libre (Escalar/Rotar)</td><td><kbd>Ctrl+T</kbd></td></tr>
+        <tr><td>Pincel</td><td>Editor de pinceles / Tamaño - / Tamaño +</td><td><kbd>F5</kbd> / <kbd>[</kbd> / <kbd>]</kbd></td></tr>
+        <tr><td>Lienzo</td><td>Espejo H / Rotar 0° / Solo lienzo</td><td><kbd>H</kbd> / <kbd>5</kbd> / <kbd>Tab</kbd></td></tr>
+        <tr><td>Ayuda</td><td>Abrir Guía Oficial de Marina Studio</td><td><kbd>F1</kbd></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="doc-section" id="faq" data-cat="FAQ y Glosario">
+    <h2>26. Preguntas frecuentes, Solución de problemas y Glosario</h2>
+    <h3>El lápiz no tiene presión o el trazo sale desplazado</h3>
+    <p>Abre <em>Preferencias → Configurar Marina Studio → Ajustes de la tableta</em> y cambia entre <strong>WinTab</strong> y <strong>Windows 8+ Pointer Input</strong>, luego reinicia Marina Studio.</p>
+    <h3>El lienzo va lento en archivos muy grandes</h3>
+    <p>Comprueba que la aceleración gráfica esté activa en <em>Preferencias → Pantalla → Aceleración gráfica del lienzo</em> (Direct3D 11 / ANGLE en Windows) y aumenta el límite de memoria RAM asignada en <em>Rendimiento</em>.</p>
+    <h3>Se ha desordenado un panel</h3>
+    <p>Pulsa el botón <strong>Layout CSP</strong> en la barra superior para restaurar instantáneamente la distribución limpia de 4 columnas, o usa <strong>Migrar CSP</strong> para personalizarla.</p>
+    <h3>Glosario rápido</h3>
+    <ul>
+      <li><strong>Clipping Mask (Heredar Alfa):</strong> restringe la pintura de una capa a la silueta visible de la capa inferior.</li>
+      <li><strong>Conversión LT:</strong> extracción automática de líneas (<em>Lineart</em>) y tonos a partir de un modelo 3D.</li>
+      <li><strong>Screentone (Trama):</strong> patrón de puntos o líneas usado en manga para simular grises en impresión blanco y negro.</li>
+      <li><strong>Xsheet:</strong> hoja vertical de exposición usada en animación 2D tradicional para planificar fotogramas y diálogos.</li>
+    </ul>
+  </section>
 </main>
+
+<script>
+(function() {
+  const input = document.getElementById('searchInput');
+  const stats = document.getElementById('searchStats');
+  const resultsBox = document.getElementById('searchResults');
+  const sections = Array.from(document.querySelectorAll('section.doc-section'));
+  const themeBtn = document.getElementById('themeToggle');
+
+  // Theme toggle
+  if (localStorage.getItem('marina_docs_theme') === 'light') {
+    document.body.classList.add('light');
+  }
+  themeBtn.addEventListener('click', () => {
+    document.body.classList.toggle('light');
+    localStorage.setItem('marina_docs_theme', document.body.classList.contains('light') ? 'light' : 'dark');
+  });
+
+  // Keyboard shortcut '/' to focus search, Escape to clear
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && document.activeElement !== input) {
+      e.preventDefault();
+      input.focus();
+      input.select();
+    } else if (e.key === 'Escape' && document.activeElement === input) {
+      input.value = '';
+      runSearch('');
+      input.blur();
+    }
+  });
+
+  // Index sections once for instant zero-lag search
+  const index = sections.map(sec => {
+    const h2 = sec.querySelector('h2');
+    return {
+      id: sec.id,
+      cat: sec.dataset.cat || 'Guía',
+      title: h2 ? h2.textContent.trim() : sec.id,
+      text: sec.textContent.replace(/\s+/g, ' ').trim(),
+      el: sec
+    };
+  });
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  function runSearch(rawQuery) {
+    const q = rawQuery.trim().toLowerCase();
+    if (!q) {
+      stats.textContent = '';
+      resultsBox.style.display = 'none';
+      resultsBox.innerHTML = '';
+      sections.forEach(s => s.style.display = '');
+      return;
+    }
+
+    const terms = q.split(/\s+/).filter(Boolean);
+    const matches = [];
+
+    for (const item of index) {
+      const hay = (item.title + ' ' + item.cat + ' ' + item.text).toLowerCase();
+      if (terms.every(t => hay.includes(t))) {
+        const pos = item.text.toLowerCase().indexOf(terms[0]);
+        const start = Math.max(0, pos - 40);
+        const snippet = (start > 0 ? '…' : '') + item.text.slice(start, start + 125) + '…';
+        matches.push({ item, snippet });
+        item.el.style.display = '';
+      } else {
+        item.el.style.display = 'none';
+      }
+    }
+
+    stats.textContent = matches.length === 0
+      ? 'Sin resultados para "' + rawQuery.trim() + '"'
+      : matches.length + (matches.length === 1 ? ' sección encontrada' : ' secciones encontradas');
+
+    if (matches.length > 0) {
+      resultsBox.innerHTML = matches.map(m => {
+        let sn = escapeHtml(m.snippet);
+        for (const t of terms) {
+          const rx = new RegExp('(' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
+          sn = sn.replace(rx, '<mark>$1</mark>');
+        }
+        return '<a class="sr-item" href="#' + m.item.id + '">' +
+               '<div class="sr-cat">' + escapeHtml(m.item.cat) + '</div>' +
+               '<strong>' + escapeHtml(m.item.title) + '</strong>' +
+               '<div class="sr-snippet">' + sn + '</div></a>';
+      }).join('');
+      resultsBox.style.display = 'block';
+    } else {
+      resultsBox.style.display = 'none';
+    }
+  }
+
+  input.addEventListener('input', () => runSearch(input.value));
+})();
+</script>
 </body>
 </html>
