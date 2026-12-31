@@ -1255,13 +1255,11 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     });
     bar->addAction(migrateBtn);
 
-    // Official Marina Studio Web Guide button
+    // Official Marina Studio Web Guide button (opens public GitHub Pages guide)
     auto *guideBtn = new QAction(QStringLiteral("Guía"), bar);
     guideBtn->setToolTip(QStringLiteral("Abrir la Guía Oficial Completa de Marina Studio"));
     QObject::connect(guideBtn, &QAction::triggered, win, []() {
-        const QString docPath = QDir::cleanPath(
-            QCoreApplication::applicationDirPath() + QStringLiteral("/../share/marinastudio/docs/index.html"));
-        QDesktopServices::openUrl(QUrl::fromLocalFile(docPath));
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://gonsalvo501.github.io/MarinaStudio/")));
     });
     bar->addAction(guideBtn);
 
@@ -1358,14 +1356,12 @@ inline void install(KisMainWindow *win, KisViewManager *viewManager)
         cfg.setFFMpegLocation(bundledFfmpeg);
     }
 
-    // Redirect Help -> Manual directly to Marina Studio's local Web Guide
+    // Redirect Help -> Manual directly to Marina Studio's public Web Guide
     if (viewManager && viewManager->actionCollection()) {
         if (QAction *helpAct = viewManager->actionCollection()->action(QStringLiteral("help_contents"))) {
             helpAct->disconnect();
             QObject::connect(helpAct, &QAction::triggered, win, []() {
-                const QString docPath = QDir::cleanPath(
-                    QCoreApplication::applicationDirPath() + QStringLiteral("/../share/marinastudio/docs/index.html"));
-                QDesktopServices::openUrl(QUrl::fromLocalFile(docPath));
+                QDesktopServices::openUrl(QUrl(QStringLiteral("https://gonsalvo501.github.io/MarinaStudio/")));
             });
         }
     }
