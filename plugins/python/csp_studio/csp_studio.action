@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ActionCollection version="2" name="Scripts">
+    <Actions category="Scripts">
+        <text>CSP Studio Mode</text>
+        <Action name="csp_studio_apply_dark">
+            <icon></icon>
+            <text>CSP Studio: Aplicar Interfaz Clip Studio (Oscuro)</text>
+            <whatsThis>Reorganiza paneles y aplica el tema oscuro estilo Clip Studio Paint.</whatsThis>
+            <toolTip>Aplicar Interfaz Clip Studio (Oscuro)</toolTip>
+            <iconText>CSP Oscuro</iconText>
+            <activationFlags>0</activationFlags>
+            <activationConditions>0</activationConditions>
+            <shortcut>Ctrl+Alt+Shift+C</shortcut>
+            <isCheckable>false</isCheckable>
+            <statusTip></statusTip>
+        </Action>
+        <Action name="csp_studio_apply_light">
+            <icon></icon>
+            <text>CSP Studio: Aplicar Interfaz Clip Studio (Claro)</text>
+            <whatsThis>Reorganiza paneles y aplica el tema claro estilo Clip Studio Paint.</whatsThis>
+            <toolTip>Aplicar Interfaz Clip Studio (Claro)</toolTip>
+            <iconText>CSP Claro</iconText>
+            <activationFlags>0</activationFlags>
+            <activationConditions>0</activationConditions>
+            <shortcut></shortcut>
+            <isCheckable>false</isCheckable>
+            <statusTip></statusTip>
+        </Action>
+        <Action name="csp_studio_restore_theme">
+            <icon></icon>
+            <text>CSP Studio: Restaurar Tema Original de Krita</text>
+            <whatsThis>Restaura la hoja de estilos original de Krita.</whatsThis>
+            <toolTip>Restaurar Tema Krita</toolTip>
+            <iconText>Tema Krita</iconText>
+            <activationFlags>0</activationFlags>
+            <activationConditions>0</activationConditions>
+            <shortcut></shortcut>
+            <isCheckable>false</isCheckable>
+            <statusTip></statusTip>
+        </Action>
+        <Action name="csp_studio_toggle_command_bar">
+            <icon></icon>
+            <text>CSP Studio: Mostrar/Ocultar Barra de Comandos CSP</text>
+            <whatsThis>Muestra u oculta la barra superior de comandos estilo Clip Studio Paint.</whatsThis>
+            <toolTip>Barra de Comandos CSP</toolTip>
+            <iconText>Barra CSP</iconText>
+            <activationFlags>0</activationFlags>
+            <activationConditions>0</activationConditions>
+            <shortcut></shortcut>
+            <isCheckable>false</isCheckable>
+            <statusTip></statusTip>
+        </Action>
+    </Actions>
+</ActionCollection>

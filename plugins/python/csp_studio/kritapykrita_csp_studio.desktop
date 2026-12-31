@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=csp_studio
+X-Python-2-Compatible=false
+Name=CSP Studio Mode
+Comment=Adapts Krita with a Clip Studio Paint Quick Access docker, CSP-style tool actions, and workflow helpers.

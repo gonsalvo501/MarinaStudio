@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Marina Studio — Guía Oficial Completa</title>
+<style>
+  :root {
+    --bg: #1e1f24;
+    --panel: #272930;
+    --panel-alt: #2f323b;
+    --border: #3a3e49;
+    --text: #e4e6eb;
+    --muted: #a4a9b6;
+    --accent: #4a8ad4;
+    --accent-soft: rgba(74, 138, 212, 0.16);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+  aside {
+    width: 270px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 24px 18px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  .brand {
+    font-size: 20px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 4px;
+  }
+  .brand-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 22px;
+  }
+  nav a {
+    display: block;
+    color: var(--muted);
+    text-decoration: none;
+    padding: 7px 10px;
+    border-radius: 5px;
+    font-size: 13px;
+    margin-bottom: 2px;
+  }
+  nav a:hover {
+    background: var(--accent-soft);
+    color: #fff;
+  }
+  main {
+    flex: 1;
+    max-width: 980px;
+    padding: 36px 48px 80px;
+  }
+  h1 { font-size: 30px; margin-top: 0; color: #fff; }
+  h2 {
+    font-size: 21px;
+    margin-top: 42px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    color: #fff;
+  }
+  h3 { font-size: 16px; margin-top: 22px; color: #cfe2f8; }
+  p, li { color: var(--text); font-size: 14px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    margin: 18px 0;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+  }
+  .card strong { color: #fff; display: block; margin-bottom: 6px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  th, td {
+    text-align: left;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  th { background: var(--panel-alt); color: #fff; }
+  kbd {
+    background: #17181c;
+    border: 1px solid #484d5b;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    color: #cfe2f8;
+  }
+  .tip {
+    background: var(--accent-soft);
+    border-left: 3px solid var(--accent);
+    padding: 12px 16px;
+    border-radius: 4px;
+    margin: 16px 0;
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">Marina Studio</div>
+  <div class="brand-sub">Guía Oficial de Usuario · v1.0</div>
+  <nav>
+    <a href="#inicio">1. Primeros pasos</a>
+    <a href="#interfaz">2. Interfaz de 4 columnas</a>
+    <a href="#pinceles">3. Pinceles e importación .sut</a>
+    <a href="#capas">4. Capas Pro, Clipping y Bordes</a>
+    <a href="#comic">5. Estudio Cómic y Manga</a>
+    <a href="#studio3d">6. Estudio 3D y Conversión LT</a>
+    <a href="#animacion">7. Animación 2D EX y MP4/GIF</a>
+    <a href="#migrar">8. Asistente Migrar CSP</a>
+    <a href="#atajos">9. Atajos de teclado</a>
+  </nav>
+</aside>
+
+<main>
+  <h1 id="inicio">Guía Completa de Marina Studio</h1>
+  <p><strong>Marina Studio</strong> es un estudio profesional todo terreno de ilustración digital, cómic/manga, referencia 3D y animación 2D sin límites de fotogramas ni suscripciones, diseñado con el flujo ágil de 4 columnas.</p>
+
+  <div class="grid">
+    <div class="card"><strong>Ilustración A4</strong>Lienzo 2480 × 3508 px a 300 dpi listo para impresión y pintura digital.</div>
+    <div class="card"><strong>Cómic / Manga B4</strong>Lienzo 3035 × 4299 px a 600 dpi ideal para entintado, viñetas y tramas.</div>
+    <div class="card"><strong>Webtoon</strong>Formato vertical continuo 800 × 12800 px para publicación digital.</div>
+    <div class="card"><strong>Animación 2D EX</strong>1920 × 1080 px a 24 fps con línea de tiempo ilimitada y FFmpeg integrado.</div>
+  </div>
+
+  <h2 id="interfaz">2. Interfaz y Distribución de 4 Columnas</h2>
+  <ul>
+    <li><strong>Barra superior de comandos:</strong> iconos directos para Nuevo, Abrir, Guardar, Deshacer/Rehacer, Pincel, Transparente, Relleno, Cuentagotas, Transformar, Deseleccionar, Espejo y Rotación, más accesos a <em>Animación</em>, <em>Importar .sut</em>, <em>Tema Claro/Oscuro</em>, <em>Migrar CSP</em> y <em>Layout CSP</em>.</li>
+    <li><strong>Columna izquierda exterior:</strong> <em>Paleta (Color Set)</em>, <em>Tool Sliders</em> (Tamaño y Opacidad compactos) y <em>Brush Size</em> (cuadrícula visual de círculos de 8 a 1000 px).</li>
+    <li><strong>Columna izquierda interior:</strong> <em>Opciones de herramienta</em>, <em>Quick Access</em> (Dibujo / Lienzo / Capas), <em>Cómic / Manga</em> y <em>Estudio 3D</em>.</li>
+    <li><strong>Columna derecha interior:</strong> <em>Caja de herramientas (Tool)</em> y <em>Preajustes de pincel (Sub Tool)</em>.</li>
+    <li><strong>Columna derecha exterior:</strong> <em>Rueda de color</em>, <em>Intermediate Color</em> (malla interactiva de 4 esquinas), <em>Propiedades de Capa Pro</em> y <em>Capas</em>.</li>
+    <li><strong>Selection Launcher:</strong> barra flotante que aparece automáticamente en la parte inferior del lienzo solo cuando hay una selección activa.</li>
+  </ul>
+
+  <h2 id="pinceles">3. Pinceles e Importación de archivos .sut</h2>
+  <p>Marina Studio incluye un <strong>importador nativo de pinceles <code>.sut</code></strong>:</p>
+  <ol>
+    <li>Pulsa el botón <strong>Importar .sut</strong> en la barra superior (o desde el asistente <em>Migrar CSP</em>).</li>
+    <li>Selecciona uno o varios archivos <code>.sut</code> de tu equipo.</li>
+    <li>Marina Studio lee la base SQLite interna del pincel (nombre, tamaño, opacidad, dureza y punta embebida) y genera un pincel nativo listo para dibujar al instante.</li>
+  </ol>
+  <div class="tip"><strong>Truco:</strong> pulsa <kbd>C</kbd> mientras usas cualquier pincel para alternar a <em>Color Transparente</em> (borrador con la misma textura del pincel activo).</div>
+
+  <h2 id="capas">4. Propiedades de Capa Pro (Clipping Mask, Borde y Boceto Azul)</h2>
+  <p>El panel <strong>Capa Pro</strong> integrado encima/junto a Capas resuelve en 1 clic las acciones más usadas en ilustración y manga:</p>
+  <ul>
+    <li><strong>Recortar a capa inferior (Clipping Mask):</strong> crea automáticamente el grupo de recorte con Heredar Alfa activado.</li>
+    <li><strong>Efecto de Borde:</strong> añade un contorno limpio (negro o blanco, grosor configurable) alrededor de todos los píxeles visibles de la capa activa.</li>
+    <li><strong>Boceto Azul (Color de capa):</strong> tiñe instantáneamente tu capa de boceto en azul manga (<code>#3b8eea</code>) para entintar encima con comodidad.</li>
+  </ul>
+
+  <h2 id="comic">5. Estudio Cómic y Manga</h2>
+  <p>Desde la pestaña <strong>Cómic / Manga</strong> puedes generar en 1 clic:</p>
+  <ul>
+    <li><strong>Viñetas automáticas:</strong> crea marcos de viñeta con borde negro limpio en plantillas <em>Marco único</em>, <em>2×2</em>, <em>3×2</em> o <em>Dividir Horizontal / Vertical</em>.</li>
+    <li><strong>Tramas (Screentones):</strong> genera capas de trama de puntos o líneas con densidad (LPI) y ángulo configurables (45° clásico de manga), respetando tu selección activa si existe.</li>
+    <li><strong>Bocadillos / Globos de texto:</strong> genera globos vectoriales/raster limpios (<em>Óvalo con cola</em>, <em>Nube</em>, <em>Grito</em>, <em>Caja narración</em>) con relleno blanco y borde negro.</li>
+    <li><strong>Líneas de acción y enfoque:</strong> genera <em>Focus Lines</em> radiales (efecto impacto manga) o <em>Speed Lines</em> paralelas en una capa transparente nueva.</li>
+  </ul>
+
+  <h2 id="studio3d">6. Estudio 3D y Conversión a Lineart (LT)</h2>
+  <p>El panel <strong>Estudio 3D</strong> incorpora un visor interactivo con <strong>maniquí humano articulado 3D</strong> y cargador de modelos <code>.obj</code>:</p>
+  <ul>
+    <li><strong>Control de cámara:</strong> arrastra con el ratón para orbitar 360°, rueda del ratón para acercar/alejar, y deslizador de luz direccional.</li>
+    <li><strong>Poses predefinidas + carga <code>.obj</code>:</strong> cambia entre <em>De pie</em>, <em>Acción</em>, <em>Sentado</em>, <em>Salto</em> o carga cualquier modelo <code>.obj</code> externo (manos, cabezas, edificios, vehículos).</li>
+    <li><strong>Estampar 3D en lienzo:</strong> vuelca el render 3D sombreado directamente a una capa de referencia nueva.</li>
+    <li><strong>Convertir a Lineart (LT):</strong> aplica detección de bordes (Sobel) sobre el render 3D para extraer <strong>líneas negras limpias sobre fondo transparente</strong> listas para entintar o colorear.</li>
+  </ul>
+
+  <h2 id="animacion">7. Animación 2D EX y Exportación Directa MP4 / GIF</h2>
+  <p>Marina Studio ofrece animación 2D sin límite de fotogramas y con <strong><code>ffmpeg.exe</code> integrado y autoconfigurado</strong>:</p>
+  <ul>
+    <li>Activa el botón <strong>Animación</strong> en la barra superior (o crea un lienzo con la tarjeta <em>Animación 2D EX</em>).</li>
+    <li>Usa <em>Línea de tiempo</em>, <em>Piel de cebolla</em> y <em>Curvas de animación</em> en la zona inferior.</li>
+    <li>Ve a <strong>Archivo → Renderizar animación</strong> (o pulsa el botón rápido de exportación) para generar <strong>MP4, GIF o WebM</strong> directamente sin tener que instalar ni configurar rutas de FFmpeg.</li>
+  </ul>
+
+  <h2 id="migrar">8. Herramientas Pro EX (Vector Lineart, Shading Assist, Puppet Warp, Multipágina y Xsheet)</h2>
+  <p>Desde el menú <strong>Pro EX ▾</strong> en la barra superior accedes a todas las herramientas avanzadas:</p>
+  <ul>
+    <li><strong>Vector Lineart (Borrador por Intersecciones):</strong> dibuja trazos vectoriales, borra sobrantes exactamente hasta el cruce con otra línea, engrosa/adelgaza tramos locales y vuelca el lineart en alta resolución al lienzo.</li>
+    <li><strong>Sombreado Automático (Shading Assist):</strong> elige ángulo de luz, profundidad y tono (Anime frío, Atardecer cálido o Manga neutro) para generar automáticamente una capa de sombra en modo <em>Multiplicar</em>.</li>
+    <li><strong>Deformación de Marioneta (Puppet Warp):</strong> coloca pines sobre tu personaje y arrástralos para deformarlo suavemente en tiempo real.</li>
+    <li><strong>Gestor Multipágina Cómic / Manga EX:</strong> gestiona todas las páginas de un tomo en una carpeta, crea páginas B4 a 600 dpi numeradas automáticamente y ábrelas con doble clic.</li>
+    <li><strong>Hoja de Exposición (Xsheet) y Exportar MP4/GIF:</strong> tabla vertical clásica de fotogramas + exportación directa en 1 clic con FFmpeg integrado.</li>
+    <li><strong>Estudio 3D + LT mejorado:</strong> además de las 5 poses y carga <code>.obj</code>, incluye controles individuales de huesos (cabeza, torso, brazos, piernas), proporciones corporales (altura/hombros) y <em>Perspectiva Manga (FOV)</em>.</li>
+  </ul>
+
+  <h2>9. Asistente «Migrar CSP»</h2>
+  <p>Pulsa <strong>Migrar CSP</strong> en la barra superior para elegir tu distribución preferida (<em>4 Columnas Pro</em>, <em>Ilustración Clásica</em>, <em>Animación EX</em>) o recolocar individualmente cada panel a izquierda, derecha u oculto.</p>
+
+  <h2 id="atajos">9. Atajos de teclado principales</h2>
+  <table>
+    <thead><tr><th>Acción</th><th>Atajo</th></tr></thead>
+    <tbody>
+      <tr><td>Pincel</td><td><kbd>B</kbd></td></tr>
+      <tr><td>Alternar Color Transparente (Goma con textura)</td><td><kbd>C</kbd></td></tr>
+      <tr><td>Bote de relleno</td><td><kbd>G</kbd></td></tr>
+      <tr><td>Cuentagotas</td><td><kbd>I</kbd></td></tr>
+      <tr><td>Mover capa</td><td><kbd>K</kbd></td></tr>
+      <tr><td>Selección rectangular / Lazo</td><td><kbd>M</kbd> / <kbd>L</kbd></td></tr>
+      <tr><td>Transformar (Escalar / Rotar)</td><td><kbd>Ctrl</kbd> + <kbd>T</kbd></td></tr>
+      <tr><td>Deseleccionar</td><td><kbd>Ctrl</kbd> + <kbd>D</kbd></td></tr>
+      <tr><td>Espejo horizontal del lienzo</td><td><kbd>H</kbd></td></tr>
+      <tr><td>Deshacer / Rehacer</td><td><kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td></tr>
+      <tr><td>Modo solo lienzo</td><td><kbd>Tab</kbd></td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

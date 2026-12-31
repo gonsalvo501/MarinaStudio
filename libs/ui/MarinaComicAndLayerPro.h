@@ -1,0 +1,555 @@
+/*
+ * Marina Studio — Comic / Manga Studio & 1-Click Layer Pro Tools
+ * Native C++/Qt dockers for:
+ *   - Manga panel borders & automatic multi-panel page grids
+ *   - 1-click Screentones (dots 45°, lines, crosshatch, selection-aware)
+ *   - Speech bubbles (oval + tail, thought cloud, shout burst, narration box)
+ *   - Manga Focus Lines (radial) & Speed Lines (parallel)
+ *   - Layer Pro: 1-click Clipping Mask, Border Effect, Blue Sketch Tint
+ */
+
+#ifndef MARINASTUDIO_COMIC_AND_LAYER_PRO_H
+#define MARINASTUDIO_COMIC_AND_LAYER_PRO_H
+
+#include <cmath>
+#include <QAction>
+#include <QColor>
+#include <QComboBox>
+#include <QDockWidget>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QImage>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPen>
+#include <QPushButton>
+#include <QRandomGenerator>
+#include <QScrollArea>
+#include <QSpinBox>
+#include <QVBoxLayout>
+#include <QWidget>
+
+#include <KoColorSpaceRegistry.h>
+#include "KisMainWindow.h"
+#include "KisViewManager.h"
+#include "kis_group_layer.h"
+#include "kis_image.h"
+#include "kis_node_manager.h"
+#include "kis_paint_device.h"
+#include "kis_paint_layer.h"
+#include "kis_selection.h"
+#include <kactioncollection.h>
+
+namespace MarinaComicStudio
+{
+
+inline bool addQImageAsNewLayer(KisViewManager *viewManager, const QImage &qimg, const QString &layerName, quint8 opacity = OPACITY_OPAQUE_U8)
+{
+    if (!viewManager || !viewManager->image()) {
+        return false;
+    }
+    KisImageSP image = viewManager->image();
+    QImage argb = qimg.convertToFormat(QImage::Format_ARGB32);
+
+    KisPaintLayerSP layer = new KisPaintLayer(image, layerName, opacity);
+    layer->paintDevice()->convertFromQImage(argb, nullptr);
+
+    KisNodeSP parent = image->root();
+    KisNodeSP above = viewManager->activeNode();
+    if (above && above->parent()) {
+        parent = above->parent();
+    } else {
+        above = parent->lastChild();
+    }
+
+    image->addNode(layer, parent, above);
+    image->refreshGraphAsync();
+    return true;
+}
+
+inline void generateComicPanels(KisViewManager *vm, int cols, int rows, int borderPx, int gutterPx)
+{
+    if (!vm || !vm->image()) {
+        return;
+    }
+    KisImageSP img = vm->image();
+    const int W = img->width();
+    const int H = img->height();
+    QImage canvas(W, H, QImage::Format_ARGB32);
+    canvas.fill(Qt::transparent);
+
+    QPainter p(&canvas);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    QPen pen(Qt::black, std::max(2, borderPx), Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+
+    const int marginX = std::max(30, W / 18);
+    const int marginY = std::max(30, H / 18);
+    const int usableW = W - 2 * marginX - (cols - 1) * gutterPx;
+    const int usableH = H - 2 * marginY - (rows - 1) * gutterPx;
+    const int cellW = std::max(20, usableW / std::max(1, cols));
+    const int cellH = std::max(20, usableH / std::max(1, rows));
+
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+            const int x = marginX + c * (cellW + gutterPx);
+            const int y = marginY + r * (cellH + gutterPx);
+            p.drawRect(x, y, cellW, cellH);
+        }
+    }
+    p.end();
+
+    addQImageAsNewLayer(vm, canvas, QStringLiteral("Viñetas %1×%2").arg(cols).arg(rows));
+}
+
+inline void generateScreentone(KisViewManager *vm, int mode, int spacingPx, int dotRadiusPx)
+{
+    if (!vm || !vm->image()) {
+        return;
+    }
+    KisImageSP img = vm->image();
+    const int W = img->width();
+    const int H = img->height();
+    QRect targetRect(0, 0, W, H);
+    KisSelectionSP sel = vm->selection();
+    if (sel && !sel->selectedRect().isEmpty()) {
+        targetRect = sel->selectedRect().intersected(QRect(0, 0, W, H));
+    }
+
+    QImage canvas(W, H, QImage::Format_ARGB32);
+    canvas.fill(Qt::transparent);
+
+    QPainter p(&canvas);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setClipRect(targetRect);
+
+    const int step = std::max(4, spacingPx);
+    if (mode == 0) {
+        // Classic 45° Manga Dot Screentone
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(20, 20, 20, 235));
+        const double r = std::max(1.0, static_cast<double>(dotRadiusPx));
+        int rowIdx = 0;
+        for (int y = targetRect.top(); y <= targetRect.bottom(); y += step) {
+            const int offset = (rowIdx % 2 == 0) ? 0 : (step / 2);
+            for (int x = targetRect.left() - step; x <= targetRect.right() + step; x += step) {
+                p.drawEllipse(QPointF(x + offset, y), r, r);
+            }
+            ++rowIdx;
+        }
+    } else if (mode == 1) {
+        // Horizontal lines
+        p.setPen(QPen(QColor(20, 20, 20, 220), std::max(1, dotRadiusPx)));
+        for (int y = targetRect.top(); y <= targetRect.bottom(); y += step) {
+            p.drawLine(targetRect.left(), y, targetRect.right(), y);
+        }
+    } else {
+        // Diagonal 45° crosshatch
+        p.setPen(QPen(QColor(20, 20, 20, 210), std::max(1, dotRadiusPx)));
+        const int diag = targetRect.width() + targetRect.height();
+        for (int d = -targetRect.height(); d <= diag; d += step) {
+            p.drawLine(targetRect.left() + d, targetRect.top(),
+                       targetRect.left() + d - targetRect.height(), targetRect.bottom());
+            if (mode == 3) {
+                p.drawLine(targetRect.left() + d - targetRect.height(), targetRect.top(),
+                           targetRect.left() + d, targetRect.bottom());
+            }
+        }
+    }
+    p.end();
+
+    addQImageAsNewLayer(vm, canvas, QStringLiteral("Trama Manga"));
+}
+
+inline void generateSpeechBubble(KisViewManager *vm, int bubbleType)
+{
+    if (!vm || !vm->image()) {
+        return;
+    }
+    KisImageSP img = vm->image();
+    const int W = img->width();
+    const int H = img->height();
+    QImage canvas(W, H, QImage::Format_ARGB32);
+    canvas.fill(Qt::transparent);
+
+    QPainter p(&canvas);
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const int bw = std::max(220, W / 3);
+    const int bh = std::max(150, H / 5);
+    const int cx = W / 2;
+    const int cy = H / 2;
+    const int strokeW = std::max(4, std::min(W, H) / 260);
+    p.setPen(QPen(Qt::black, strokeW, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::white);
+
+    if (bubbleType == 0) {
+        // Oval with speech tail
+        QPainterPath path;
+        path.addEllipse(QRectF(cx - bw / 2.0, cy - bh / 2.0, bw, bh));
+        QPainterPath tail;
+        tail.moveTo(cx - bw * 0.12, cy + bh * 0.42);
+        tail.lineTo(cx - bw * 0.25, cy + bh * 0.78);
+        tail.lineTo(cx + bw * 0.05, cy + bh * 0.46);
+        tail.closeSubpath();
+        path = path.united(tail);
+        p.drawPath(path);
+    } else if (bubbleType == 1) {
+        // Thought cloud
+        QPainterPath cloud;
+        const int bumps = 12;
+        for (int i = 0; i < bumps; ++i) {
+            const double ang = (2.0 * M_PI * i) / bumps;
+            const double bx = cx + std::cos(ang) * (bw * 0.36);
+            const double by = cy + std::sin(ang) * (bh * 0.34);
+            cloud.addEllipse(QPointF(bx, by), bw * 0.15, bh * 0.18);
+        }
+        cloud.addEllipse(QPointF(cx, cy), bw * 0.36, bh * 0.34);
+        p.drawPath(cloud.simplified());
+        p.drawEllipse(QPointF(cx - bw * 0.22, cy + bh * 0.62), bw * 0.05, bw * 0.05);
+        p.drawEllipse(QPointF(cx - bw * 0.30, cy + bh * 0.78), bw * 0.03, bw * 0.03);
+    } else if (bubbleType == 2) {
+        // Shout / Explosion burst
+        QPolygonF poly;
+        const int spikes = 20;
+        for (int i = 0; i < spikes * 2; ++i) {
+            const double ang = (M_PI * i) / spikes;
+            const double radX = (i % 2 == 0) ? (bw * 0.56) : (bw * 0.38);
+            const double radY = (i % 2 == 0) ? (bh * 0.56) : (bh * 0.38);
+            poly << QPointF(cx + std::cos(ang) * radX, cy + std::sin(ang) * radY);
+        }
+        p.drawPolygon(poly);
+    } else {
+        // Narration box
+        p.drawRect(QRectF(cx - bw / 2.0, cy - bh / 2.0, bw, bh));
+    }
+    p.end();
+
+    addQImageAsNewLayer(vm, canvas, QStringLiteral("Bocadillo"));
+}
+
+inline void generateActionLines(KisViewManager *vm, bool radialFocus)
+{
+    if (!vm || !vm->image()) {
+        return;
+    }
+    KisImageSP img = vm->image();
+    const int W = img->width();
+    const int H = img->height();
+    QImage canvas(W, H, QImage::Format_ARGB32);
+    canvas.fill(Qt::transparent);
+
+    QPainter p(&canvas);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(Qt::NoPen);
+    p.setBrush(Qt::black);
+
+    auto *rng = QRandomGenerator::global();
+    if (radialFocus) {
+        const double cx = W / 2.0;
+        const double cy = H / 2.0;
+        const double outerR = std::hypot(W, H) * 0.65;
+        const double innerBase = std::min(W, H) * 0.24;
+        const int count = 130;
+        for (int i = 0; i < count; ++i) {
+            const double ang = (2.0 * M_PI * i) / count + (rng->generateDouble() - 0.5) * 0.02;
+            const double rIn = innerBase * (0.85 + rng->generateDouble() * 0.45);
+            const double spread = 0.004 + rng->generateDouble() * 0.012;
+            QPolygonF tri;
+            tri << QPointF(cx + std::cos(ang) * rIn, cy + std::sin(ang) * rIn)
+                << QPointF(cx + std::cos(ang - spread) * outerR, cy + std::sin(ang - spread) * outerR)
+                << QPointF(cx + std::cos(ang + spread) * outerR, cy + std::sin(ang + spread) * outerR);
+            p.drawPolygon(tri);
+        }
+    } else {
+        // Horizontal manga speed lines
+        const int count = 110;
+        for (int i = 0; i < count; ++i) {
+            const double y = rng->generateDouble() * H;
+            const double thickness = 1.5 + rng->generateDouble() * 5.0;
+            const double xStart = (rng->generateDouble() < 0.5) ? 0.0 : W * (0.15 + rng->generateDouble() * 0.35);
+            const double xEnd = W * (0.55 + rng->generateDouble() * 0.45);
+            QPolygonF streak;
+            streak << QPointF(xStart, y - thickness * 0.5)
+                   << QPointF(xEnd, y)
+                   << QPointF(xStart, y + thickness * 0.5);
+            p.drawPolygon(streak);
+        }
+    }
+    p.end();
+
+    addQImageAsNewLayer(vm, canvas, radialFocus ? QStringLiteral("Líneas de enfoque") : QStringLiteral("Líneas de velocidad"));
+}
+
+inline void applyLayerBorderEffect(KisViewManager *vm, int strokePx, const QColor &borderColor)
+{
+    if (!vm || !vm->image() || !vm->activeNode() || !vm->activeNode()->paintDevice()) {
+        return;
+    }
+    KisImageSP img = vm->image();
+    KisPaintDeviceSP dev = vm->activeNode()->paintDevice();
+    QRect bounds = dev->exactBounds().intersected(img->bounds());
+    if (bounds.isEmpty()) {
+        return;
+    }
+
+    QImage src = dev->convertToQImage(nullptr, 0, 0, img->width(), img->height()).convertToFormat(QImage::Format_ARGB32);
+    QImage out(src.size(), QImage::Format_ARGB32);
+    out.fill(Qt::transparent);
+
+    const int r = std::max(1, std::min(16, strokePx));
+    const int minX = std::max(0, bounds.left() - r);
+    const int maxX = std::min(src.width() - 1, bounds.right() + r);
+    const int minY = std::max(0, bounds.top() - r);
+    const int maxY = std::min(src.height() - 1, bounds.bottom() + r);
+    const QRgb borderRgb = borderColor.rgba();
+
+    // Fast circular dilation for crisp manga/sticker outline
+    for (int y = minY; y <= maxY; ++y) {
+        QRgb *dstLine = reinterpret_cast<QRgb *>(out.scanLine(y));
+        for (int x = minX; x <= maxX; ++x) {
+            if (qAlpha(src.pixel(x, y)) > 20) {
+                dstLine[x] = borderRgb;
+                continue;
+            }
+            bool hit = false;
+            for (int dy = -r; dy <= r && !hit; dy += 2) {
+                const int ny = y + dy;
+                if (ny < 0 || ny >= src.height()) continue;
+                const QRgb *srcLine = reinterpret_cast<const QRgb *>(src.constScanLine(ny));
+                for (int dx = -r; dx <= r; dx += 2) {
+                    if (dx * dx + dy * dy > r * r) continue;
+                    const int nx = x + dx;
+                    if (nx >= 0 && nx < src.width() && qAlpha(srcLine[nx]) > 20) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (hit) {
+                dstLine[x] = borderRgb;
+            }
+        }
+    }
+
+    // Add outline layer directly below active node
+    KisPaintLayerSP borderLayer = new KisPaintLayer(img, QStringLiteral("Efecto de borde"), OPACITY_OPAQUE_U8);
+    borderLayer->paintDevice()->convertFromQImage(out, nullptr);
+    KisNodeSP active = vm->activeNode();
+    KisNodeSP parent = active->parent() ? active->parent() : KisNodeSP(img->root());
+    img->addNode(borderLayer, parent, active->prevSibling());
+    img->refreshGraphAsync();
+}
+
+inline void applyBlueSketchTint(KisViewManager *vm)
+{
+    if (!vm || !vm->image() || !vm->activeNode() || !vm->activeNode()->paintDevice()) {
+        return;
+    }
+    KisImageSP img = vm->image();
+    KisPaintDeviceSP dev = vm->activeNode()->paintDevice();
+    QRect bounds = dev->exactBounds().intersected(img->bounds());
+    if (bounds.isEmpty()) {
+        return;
+    }
+
+    QImage src = dev->convertToQImage(nullptr, 0, 0, img->width(), img->height()).convertToFormat(QImage::Format_ARGB32);
+    for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(src.scanLine(y));
+        for (int x = bounds.left(); x <= bounds.right(); ++x) {
+            const int a = qAlpha(line[x]);
+            if (a > 0) {
+                line[x] = qRgba(59, 142, 234, a);
+            }
+        }
+    }
+    dev->convertFromQImage(src, nullptr);
+    img->refreshGraphAsync();
+}
+
+inline QDockWidget *createComicStudioDocker(KisMainWindow *win, KisViewManager *vm)
+{
+    if (auto *existing = win->findChild<QDockWidget *>(QStringLiteral("MarinaComicDocker"))) {
+        return existing;
+    }
+
+    auto *dock = new QDockWidget(QStringLiteral("Cómic / Manga"), win);
+    dock->setObjectName(QStringLiteral("MarinaComicDocker"));
+
+    auto *scroll = new QScrollArea(dock);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+
+    auto *root = new QWidget(scroll);
+    auto *layout = new QVBoxLayout(root);
+    layout->setContentsMargins(5, 5, 5, 5);
+    layout->setSpacing(6);
+
+    // 1. Viñetas
+    auto *panelBox = new QGroupBox(QStringLiteral("Viñetas automáticas"), root);
+    auto *panelV = new QVBoxLayout(panelBox);
+    panelV->setContentsMargins(4, 8, 4, 4);
+    panelV->setSpacing(4);
+
+    auto *bwRow = new QHBoxLayout();
+    bwRow->addWidget(new QLabel(QStringLiteral("Borde px:"), panelBox));
+    auto *spinBorder = new QSpinBox(panelBox);
+    spinBorder->setRange(2, 30);
+    spinBorder->setValue(8);
+    bwRow->addWidget(spinBorder);
+    panelV->addLayout(bwRow);
+
+    auto *pGrid = new QGridLayout();
+    auto *b1x1 = new QPushButton(QStringLiteral("Marco 1×1"), panelBox);
+    auto *b2x2 = new QPushButton(QStringLiteral("2×2"), panelBox);
+    auto *b3x2 = new QPushButton(QStringLiteral("3×2 Manga"), panelBox);
+    auto *b1x3 = new QPushButton(QStringLiteral("1×3 Tira"), panelBox);
+    pGrid->addWidget(b1x1, 0, 0); pGrid->addWidget(b2x2, 0, 1);
+    pGrid->addWidget(b3x2, 1, 0); pGrid->addWidget(b1x3, 1, 1);
+    panelV->addLayout(pGrid);
+
+    QObject::connect(b1x1, &QPushButton::clicked, dock, [vm, spinBorder]() { generateComicPanels(vm, 1, 1, spinBorder->value(), 28); });
+    QObject::connect(b2x2, &QPushButton::clicked, dock, [vm, spinBorder]() { generateComicPanels(vm, 2, 2, spinBorder->value(), 28); });
+    QObject::connect(b3x2, &QPushButton::clicked, dock, [vm, spinBorder]() { generateComicPanels(vm, 2, 3, spinBorder->value(), 26); });
+    QObject::connect(b1x3, &QPushButton::clicked, dock, [vm, spinBorder]() { generateComicPanels(vm, 1, 3, spinBorder->value(), 26); });
+
+    auto *bFolders = new QPushButton(QStringLiteral("Carpetas Enmascaradas (2×2)"), panelBox);
+    bFolders->setToolTip(QStringLiteral("Crea 4 carpetas independientes con máscara de recorte por viñeta"));
+    QObject::connect(bFolders, &QPushButton::clicked, dock, [vm, spinBorder]() {
+        if (!vm || !vm->image()) return;
+        KisImageSP img = vm->image();
+        const int W = img->width(), H = img->height();
+        const int marginX = std::max(30, W / 18), marginY = std::max(30, H / 18), gutter = 28;
+        const int cw = std::max(20, (W - 2 * marginX - gutter) / 2);
+        const int ch = std::max(20, (H - 2 * marginY - gutter) / 2);
+        int idx = 1;
+        for (int r = 0; r < 2; ++r) {
+            for (int c = 0; c < 2; ++c) {
+                const int x = marginX + c * (cw + gutter);
+                const int y = marginY + r * (ch + gutter);
+                KisGroupLayerSP grp = new KisGroupLayer(img, QStringLiteral("Viñeta %1").arg(idx++), OPACITY_OPAQUE_U8);
+                QImage maskImg(W, H, QImage::Format_ARGB32);
+                maskImg.fill(Qt::transparent);
+                QPainter p(&maskImg);
+                p.fillRect(x, y, cw, ch, Qt::white);
+                p.end();
+                KisPaintLayerSP base = new KisPaintLayer(img, QStringLiteral("Fondo Viñeta"), OPACITY_OPAQUE_U8);
+                base->paintDevice()->convertFromQImage(maskImg, nullptr);
+                KisPaintLayerSP draw = new KisPaintLayer(img, QStringLiteral("Dibujo (Recortado)"), OPACITY_OPAQUE_U8);
+                draw->disableAlphaChannel(true);
+                img->addNode(grp, img->root(), img->root()->lastChild());
+                img->addNode(base, grp, nullptr);
+                img->addNode(draw, grp, base);
+            }
+        }
+        generateComicPanels(vm, 2, 2, spinBorder->value(), gutter);
+    });
+    panelV->addWidget(bFolders);
+    layout->addWidget(panelBox);
+
+    // 2. Tramas (Screentones)
+    auto *toneBox = new QGroupBox(QStringLiteral("Tramas (Screentones)"), root);
+    auto *toneV = new QVBoxLayout(toneBox);
+    toneV->setContentsMargins(4, 8, 4, 4);
+    toneV->setSpacing(4);
+
+    auto *cbTone = new QComboBox(toneBox);
+    cbTone->addItems({QStringLiteral("Puntos 45° (Manga)"), QStringLiteral("Líneas horizontales"), QStringLiteral("Diagonal 45°"), QStringLiteral("Trama cruzada")});
+    toneV->addWidget(cbTone);
+
+    auto *tRow = new QHBoxLayout();
+    tRow->addWidget(new QLabel(QStringLiteral("Paso:"), toneBox));
+    auto *spinStep = new QSpinBox(toneBox); spinStep->setRange(4, 30); spinStep->setValue(10);
+    tRow->addWidget(spinStep);
+    tRow->addWidget(new QLabel(QStringLiteral("Grosor:"), toneBox));
+    auto *spinDot = new QSpinBox(toneBox); spinDot->setRange(1, 12); spinDot->setValue(3);
+    tRow->addWidget(spinDot);
+    toneV->addLayout(tRow);
+
+    auto *btnTone = new QPushButton(QStringLiteral("Aplicar Trama en 1 clic"), toneBox);
+    QObject::connect(btnTone, &QPushButton::clicked, dock, [vm, cbTone, spinStep, spinDot]() {
+        generateScreentone(vm, cbTone->currentIndex(), spinStep->value(), spinDot->value());
+    });
+    toneV->addWidget(btnTone);
+    layout->addWidget(toneBox);
+
+    // 3. Bocadillos y Líneas de acción
+    auto *fxBox = new QGroupBox(QStringLiteral("Bocadillos y Acción"), root);
+    auto *fxGrid = new QGridLayout(fxBox);
+    fxGrid->setContentsMargins(4, 8, 4, 4);
+    fxGrid->setSpacing(3);
+
+    auto *bOval  = new QPushButton(QStringLiteral("Globo Óvalo"), fxBox);
+    auto *bCloud = new QPushButton(QStringLiteral("Pensamiento"), fxBox);
+    auto *bShout = new QPushButton(QStringLiteral("Grito"), fxBox);
+    auto *bBox   = new QPushButton(QStringLiteral("Narración"), fxBox);
+    auto *bFocus = new QPushButton(QStringLiteral("Líneas Enfoque"), fxBox);
+    auto *bSpeed = new QPushButton(QStringLiteral("Líneas Velocidad"), fxBox);
+
+    fxGrid->addWidget(bOval, 0, 0);  fxGrid->addWidget(bCloud, 0, 1);
+    fxGrid->addWidget(bShout, 1, 0); fxGrid->addWidget(bBox, 1, 1);
+    fxGrid->addWidget(bFocus, 2, 0); fxGrid->addWidget(bSpeed, 2, 1);
+
+    QObject::connect(bOval,  &QPushButton::clicked, dock, [vm]() { generateSpeechBubble(vm, 0); });
+    QObject::connect(bCloud, &QPushButton::clicked, dock, [vm]() { generateSpeechBubble(vm, 1); });
+    QObject::connect(bShout, &QPushButton::clicked, dock, [vm]() { generateSpeechBubble(vm, 2); });
+    QObject::connect(bBox,   &QPushButton::clicked, dock, [vm]() { generateSpeechBubble(vm, 3); });
+    QObject::connect(bFocus, &QPushButton::clicked, dock, [vm]() { generateActionLines(vm, true); });
+    QObject::connect(bSpeed, &QPushButton::clicked, dock, [vm]() { generateActionLines(vm, false); });
+    layout->addWidget(fxBox);
+
+    // 4. Propiedades de Capa Pro (1-Click Clipping, Border Effect, Blue Sketch)
+    auto *layerProBox = new QGroupBox(QStringLiteral("Capa Pro (1 clic)"), root);
+    auto *lpV = new QVBoxLayout(layerProBox);
+    lpV->setContentsMargins(4, 8, 4, 4);
+    lpV->setSpacing(4);
+
+    auto *bClip = new QPushButton(QStringLiteral("Recortar a capa inferior (Clipping)"), layerProBox);
+    QObject::connect(bClip, &QPushButton::clicked, dock, [vm]() {
+        if (vm && vm->actionCollection()) {
+            if (QAction *a = vm->actionCollection()->action(QStringLiteral("create_quick_clipping_group"))) {
+                a->trigger();
+            }
+        }
+    });
+    lpV->addWidget(bClip);
+
+    auto *bBorderRow = new QHBoxLayout();
+    auto *spinOutline = new QSpinBox(layerProBox);
+    spinOutline->setRange(2, 16);
+    spinOutline->setValue(6);
+    auto *bBorderW = new QPushButton(QStringLiteral("Borde Blanco"), layerProBox);
+    auto *bBorderB = new QPushButton(QStringLiteral("Borde Negro"), layerProBox);
+    bBorderRow->addWidget(spinOutline);
+    bBorderRow->addWidget(bBorderW);
+    bBorderRow->addWidget(bBorderB);
+    lpV->addLayout(bBorderRow);
+
+    QObject::connect(bBorderW, &QPushButton::clicked, dock, [vm, spinOutline]() {
+        applyLayerBorderEffect(vm, spinOutline->value(), Qt::white);
+    });
+    QObject::connect(bBorderB, &QPushButton::clicked, dock, [vm, spinOutline]() {
+        applyLayerBorderEffect(vm, spinOutline->value(), Qt::black);
+    });
+
+    auto *bBlue = new QPushButton(QStringLiteral("Color de Capa: Boceto Azul"), layerProBox);
+    QObject::connect(bBlue, &QPushButton::clicked, dock, [vm]() {
+        applyBlueSketchTint(vm);
+    });
+    lpV->addWidget(bBlue);
+
+    layout->addWidget(layerProBox);
+    layout->addStretch(1);
+
+    scroll->setWidget(root);
+    dock->setWidget(scroll);
+    return dock;
+}
+
+} // namespace MarinaComicStudio
+
+#endif // MARINASTUDIO_COMIC_AND_LAYER_PRO_H
