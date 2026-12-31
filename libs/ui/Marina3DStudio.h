@@ -1,12 +1,12 @@
 /*
- * Marina Studio — 3D Pose & Reference Studio Pro (v1.3.0)
- * Features:
- *   - Interactive Mouse IK dragging directly on Head, Hands & Feet handles
- *   - Articulated 3D mannequin with 5 presets + manual joint & proportion sliders
- *   - Photo Pose Scanner (analyzes a reference photo silhouette to auto-pose the 3D rig)
- *   - PBR-style Diffuse + Specular + Rim lighting & Manga Perspective FOV
- *   - Wavefront .OBJ and Binary .STL 3D model loader
- *   - 1-click "Estampar 3D" & "Lineart (LT)" (Sobel edge extraction)
+ * Marina Studio — Anatomical 3D Pose & Reference Studio Pro (v1.6.0)
+ * Clip Studio Paint-style smooth anatomical 3D mannequin:
+ *   - Smooth sculpted ellipsoids & tapered limbs (zero blocky boxes, zero black wireframe)
+ *   - True parent->child Forward Kinematics skeleton (limbs stay 100% connected in all poses)
+ *   - Interactive Mouse IK dragging on Head, Hands & Feet
+ *   - 3 Body Types: Estándar / Femenino / Anime + Proportion & Manga FOV sliders
+ *   - 3D perspective floor grid + 3-point clay studio lighting + Facial guide lines
+ *   - Photo Pose Scanner + .OBJ/.STL loader + 1-click Stamp 3D & LT Lineart (Sobel)
  */
 
 #ifndef MARINASTUDIO_3D_STUDIO_H
@@ -53,17 +53,30 @@ struct Tri3D {
 };
 
 struct MannequinRig {
+    int bodyType = 0; // 0 = Estándar, 1 = Femenino, 2 = Anime
     float headYaw = 0.0f;
+    float headPitch = 0.0f;
     float torsoBend = 0.0f;
-    float lArmPitch = 0.0f;
-    float lArmSpread = -12.0f;
-    float rArmPitch = 0.0f;
-    float rArmSpread = 12.0f;
+    float lArmPitch = 8.0f;
+    float lArmSpread = -10.0f;
+    float lElbowBend = 14.0f;
+    float rArmPitch = 8.0f;
+    float rArmSpread = 10.0f;
+    float rElbowBend = 14.0f;
     float lLegPitch = 0.0f;
+    float lKneeBend = 4.0f;
     float rLegPitch = 0.0f;
+    float rKneeBend = 4.0f;
     float heightScale = 1.0f;
     float shoulderScale = 1.0f;
-    float headScale = 1.0f;
+};
+
+struct SkeletonJoints {
+    QVector3D pelvis, waist, chest, neck, head;
+    QVector3D lShoulder, lElbow, lWrist, lHand;
+    QVector3D rShoulder, rElbow, rWrist, rHand;
+    QVector3D lHip, lKnee, lAnkle, lFoot;
+    QVector3D rHip, rKnee, rAnkle, rFoot;
 };
 
 inline QVector3D rotX(const QVector3D &v, float deg)
@@ -87,139 +100,221 @@ inline QVector3D rotZ(const QVector3D &v, float deg)
     return QVector3D(v.x() * c - v.y() * s, v.x() * s + v.y() * c, v.z());
 }
 
-inline void addBox(std::vector<Tri3D> &mesh, const QVector3D &center, const QVector3D &halfExt,
-                   const QVector3D &eulerDeg, const QColor &col)
+inline QVector3D applyEuler(const QVector3D &v, float rx, float ry, float rz)
 {
-    const QVector3D local[8] = {
-        {-halfExt.x(), -halfExt.y(), -halfExt.z()},
-        { halfExt.x(), -halfExt.y(), -halfExt.z()},
-        { halfExt.x(),  halfExt.y(), -halfExt.z()},
-        {-halfExt.x(),  halfExt.y(), -halfExt.z()},
-        {-halfExt.x(), -halfExt.y(),  halfExt.z()},
-        { halfExt.x(), -halfExt.y(),  halfExt.z()},
-        { halfExt.x(),  halfExt.y(),  halfExt.z()},
-        {-halfExt.x(),  halfExt.y(),  halfExt.z()},
-    };
+    return rotZ(rotY(rotX(v, rx), ry), rz);
+}
 
-    QVector3D v[8];
-    for (int i = 0; i < 8; ++i) {
-        QVector3D p = rotX(local[i], eulerDeg.x());
-        p = rotY(p, eulerDeg.y());
-        p = rotZ(p, eulerDeg.z());
-        v[i] = p + center;
+// Compute connected parent->child 3D joint positions (Forward Kinematics)
+inline SkeletonJoints solveSkeleton(const MannequinRig &r)
+{
+    SkeletonJoints j;
+    const float hs = r.heightScale;
+    const float ss = r.shoulderScale * (r.bodyType == 1 ? 0.86f : (r.bodyType == 2 ? 0.88f : 1.0f));
+    const float hipW = (r.bodyType == 1 ? 0.115f : 0.095f) * r.shoulderScale;
+    const float legLenScale = (r.bodyType == 2 ? 1.08f : 1.0f) * hs;
+
+    j.pelvis = QVector3D(0.0f, 0.0f, 0.0f);
+    j.waist  = j.pelvis + rotX(QVector3D(0.0f, 0.14f * hs, 0.0f), r.torsoBend * 0.45f);
+    j.chest  = j.waist  + rotX(QVector3D(0.0f, 0.23f * hs, 0.0f), r.torsoBend);
+    j.neck   = j.chest  + rotX(QVector3D(0.0f, 0.14f * hs, 0.0f), r.torsoBend * 0.8f);
+    j.head   = j.neck   + rotX(QVector3D(0.0f, 0.15f * hs, 0.0f), r.torsoBend * 0.5f + r.headPitch);
+
+    // Shoulders attached directly to chest
+    j.lShoulder = j.chest + QVector3D(-0.19f * ss, 0.07f * hs, 0.0f);
+    j.rShoulder = j.chest + QVector3D( 0.19f * ss, 0.07f * hs, 0.0f);
+
+    // Left Arm chain: Shoulder -> Elbow -> Wrist -> Hand
+    const QVector3D lUpperVec = applyEuler(QVector3D(0.0f, -0.25f * hs, 0.0f), r.lArmPitch, 0.0f, r.lArmSpread);
+    j.lElbow = j.lShoulder + lUpperVec;
+    const QVector3D lForeVec  = applyEuler(QVector3D(0.0f, -0.23f * hs, 0.0f), r.lArmPitch + r.lElbowBend, 0.0f, r.lArmSpread * 0.85f);
+    j.lWrist = j.lElbow + lForeVec;
+    j.lHand  = j.lWrist + applyEuler(QVector3D(0.0f, -0.09f * hs, 0.0f), r.lArmPitch + r.lElbowBend, 0.0f, r.lArmSpread * 0.85f);
+
+    // Right Arm chain: Shoulder -> Elbow -> Wrist -> Hand
+    const QVector3D rUpperVec = applyEuler(QVector3D(0.0f, -0.25f * hs, 0.0f), r.rArmPitch, 0.0f, r.rArmSpread);
+    j.rElbow = j.rShoulder + rUpperVec;
+    const QVector3D rForeVec  = applyEuler(QVector3D(0.0f, -0.23f * hs, 0.0f), r.rArmPitch + r.rElbowBend, 0.0f, r.rArmSpread * 0.85f);
+    j.rWrist = j.rElbow + rForeVec;
+    j.rHand  = j.rWrist + applyEuler(QVector3D(0.0f, -0.09f * hs, 0.0f), r.rArmPitch + r.rElbowBend, 0.0f, r.rArmSpread * 0.85f);
+
+    // Left Leg chain: Hip -> Knee -> Ankle -> Foot
+    j.lHip   = j.pelvis + QVector3D(-hipW, -0.05f * hs, 0.0f);
+    j.lKnee  = j.lHip   + rotX(QVector3D(0.0f, -0.36f * legLenScale, 0.0f), r.lLegPitch);
+    j.lAnkle = j.lKnee  + rotX(QVector3D(0.0f, -0.35f * legLenScale, 0.0f), r.lLegPitch - r.lKneeBend);
+    j.lFoot  = j.lAnkle + rotX(QVector3D(0.0f, -0.04f * hs, 0.11f * hs), (r.lLegPitch - r.lKneeBend) * 0.3f);
+
+    // Right Leg chain: Hip -> Knee -> Ankle -> Foot
+    j.rHip   = j.pelvis + QVector3D( hipW, -0.05f * hs, 0.0f);
+    j.rKnee  = j.rHip   + rotX(QVector3D(0.0f, -0.36f * legLenScale, 0.0f), r.rLegPitch);
+    j.rAnkle = j.rKnee  + rotX(QVector3D(0.0f, -0.35f * legLenScale, 0.0f), r.rLegPitch - r.rKneeBend);
+    j.rFoot  = j.rAnkle + rotX(QVector3D(0.0f, -0.04f * hs, 0.11f * hs), (r.rLegPitch - r.rKneeBend) * 0.3f);
+
+    return j;
+}
+
+// Smooth UV ellipsoid generator (for head, ribcage, pelvis, joints, hands)
+inline void addEllipsoid(std::vector<Tri3D> &mesh, const QVector3D &center, const QVector3D &radii,
+                         float rx, float ry, float rz, int rings, int segs, const QColor &col)
+{
+    std::vector<QVector3D> pts;
+    pts.reserve((rings + 1) * segs);
+    for (int i = 0; i <= rings; ++i) {
+        const float phi = static_cast<float>(M_PI) * i / rings;
+        const float sp = std::sin(phi), cp = std::cos(phi);
+        for (int s = 0; s < segs; ++s) {
+            const float th = static_cast<float>(2.0 * M_PI) * s / segs;
+            QVector3D p(radii.x() * sp * std::cos(th), radii.y() * cp, radii.z() * sp * std::sin(th));
+            pts.push_back(applyEuler(p, rx, ry, rz) + center);
+        }
     }
-
-    const int faces[12][3] = {
-        {0, 2, 1}, {0, 3, 2},
-        {4, 5, 6}, {4, 6, 7},
-        {0, 1, 5}, {0, 5, 4},
-        {3, 7, 6}, {3, 6, 2},
-        {0, 4, 7}, {0, 7, 3},
-        {1, 2, 6}, {1, 6, 5},
-    };
-
-    for (const auto &f : faces) {
-        mesh.push_back({v[f[0]], v[f[1]], v[f[2]], col});
+    for (int i = 0; i < rings; ++i) {
+        for (int s = 0; s < segs; ++s) {
+            const int sNext = (s + 1) % segs;
+            const int a = i * segs + s;
+            const int b = i * segs + sNext;
+            const int c = (i + 1) * segs + s;
+            const int d = (i + 1) * segs + sNext;
+            if (i > 0)        mesh.push_back({pts[a], pts[c], pts[b], col});
+            if (i < rings - 1) mesh.push_back({pts[b], pts[c], pts[d], col});
+        }
     }
 }
 
-inline MannequinRig presetRig(int poseIndex)
+// Smooth tapered anatomical cylinder between any two connected 3D joints
+inline void addTaperedLimb(std::vector<Tri3D> &mesh, const QVector3D &p0, const QVector3D &p1,
+                           float r0, float r1, int segs, const QColor &col)
+{
+    const QVector3D axis = p1 - p0;
+    if (axis.lengthSquared() < 1e-6f) return;
+    const QVector3D dir = axis.normalized();
+    const QVector3D ref = (std::abs(dir.y()) < 0.9f) ? QVector3D(0, 1, 0) : QVector3D(1, 0, 0);
+    const QVector3D u = QVector3D::crossProduct(dir, ref).normalized();
+    const QVector3D v = QVector3D::crossProduct(dir, u).normalized();
+
+    std::vector<QVector3D> ring0(segs), ring1(segs);
+    for (int i = 0; i < segs; ++i) {
+        const float th = static_cast<float>(2.0 * M_PI) * i / segs;
+        const QVector3D radial = u * std::cos(th) + v * std::sin(th);
+        ring0[i] = p0 + radial * r0;
+        ring1[i] = p1 + radial * r1;
+    }
+
+    for (int i = 0; i < segs; ++i) {
+        const int next = (i + 1) % segs;
+        mesh.push_back({ring0[i], ring1[i], ring0[next], col});
+        mesh.push_back({ring0[next], ring1[i], ring1[next], col});
+    }
+}
+
+inline MannequinRig presetRig(int poseIndex, int bodyType = 0)
 {
     MannequinRig r;
-    if (poseIndex == 1) {
-        r.lArmPitch = -48; r.lArmSpread = -20; r.rArmPitch = 52; r.rArmSpread = 20; r.lLegPitch = 42; r.rLegPitch = -38; r.torsoBend = 14; r.headYaw = -12;
-    } else if (poseIndex == 2) {
-        r.lArmPitch = 25; r.rArmPitch = 25; r.lLegPitch = 82; r.rLegPitch = 82; r.torsoBend = -5;
-    } else if (poseIndex == 3) {
-        r.lArmPitch = -125; r.lArmSpread = -38; r.rArmPitch = -110; r.rArmSpread = 38; r.lLegPitch = 36; r.rLegPitch = -26; r.torsoBend = -12;
-    } else if (poseIndex == 4) {
-        r.lArmPitch = 65; r.lArmSpread = -25; r.rArmPitch = 45; r.rArmSpread = 22; r.lLegPitch = 22; r.rLegPitch = -22; r.torsoBend = 10; r.headYaw = 18;
+    r.bodyType = bodyType;
+    if (poseIndex == 1) { // Acción / Corriendo
+        r.lArmPitch = -50; r.lArmSpread = -16; r.lElbowBend = 75;
+        r.rArmPitch =  58; r.rArmSpread =  16; r.rElbowBend = 65;
+        r.lLegPitch =  46; r.lKneeBend  =  35;
+        r.rLegPitch = -36; r.rKneeBend  =  62;
+        r.torsoBend =  16; r.headYaw    = -10;
+    } else if (poseIndex == 2) { // Sentado
+        r.lArmPitch =  22; r.lArmSpread = -14; r.lElbowBend = 42;
+        r.rArmPitch =  22; r.rArmSpread =  14; r.rElbowBend = 42;
+        r.lLegPitch =  86; r.lKneeBend  =  88;
+        r.rLegPitch =  86; r.rKneeBend  =  88;
+        r.torsoBend =  -4;
+    } else if (poseIndex == 3) { // Salto dinámico
+        r.lArmPitch = -132; r.lArmSpread = -32; r.lElbowBend = 25;
+        r.rArmPitch = -118; r.rArmSpread =  32; r.rElbowBend = 30;
+        r.lLegPitch =  40;  r.lKneeBend  =  75;
+        r.rLegPitch = -22;  r.rKneeBend  =  30;
+        r.torsoBend = -10;
+    } else if (poseIndex == 4) { // Guardia / Combate
+        r.lArmPitch =  68; r.lArmSpread = -20; r.lElbowBend = 85;
+        r.rArmPitch =  48; r.rArmSpread =  24; r.rElbowBend = 78;
+        r.lLegPitch =  24; r.lKneeBend  =  26;
+        r.rLegPitch = -20; r.rKneeBend  =  22;
+        r.torsoBend =  12; r.headYaw    =  18;
     }
     return r;
 }
 
-struct IKHandles3D {
-    QVector3D head, lHand, rHand, lFoot, rFoot;
-};
-
-inline IKHandles3D computeIKHandles(const MannequinRig &r)
-{
-    const float hs = r.heightScale;
-    const float ss = r.shoulderScale;
-    const float armX = 0.29f * ss;
-    IKHandles3D h;
-    h.head  = QVector3D(0.0f, 0.78f * hs, 0.0f);
-    h.lHand = QVector3D(-armX - 0.05f + std::sin(r.lArmSpread * 0.0174f) * 0.30f,
-                         0.02f * hs - std::cos(r.lArmPitch * 0.0174f) * 0.16f,
-                         std::sin(r.lArmPitch * 0.0174f) * 0.35f);
-    h.rHand = QVector3D( armX + 0.05f + std::sin(r.rArmSpread * 0.0174f) * 0.30f,
-                         0.02f * hs - std::cos(r.rArmPitch * 0.0174f) * 0.16f,
-                         std::sin(r.rArmPitch * 0.0174f) * 0.35f);
-    h.lFoot = QVector3D(-0.11f * ss, -0.82f * hs, std::sin(r.lLegPitch * 0.0174f) * 0.36f);
-    h.rFoot = QVector3D( 0.11f * ss, -0.82f * hs, std::sin(r.rLegPitch * 0.0174f) * 0.36f);
-    return h;
-}
-
-inline std::vector<Tri3D> buildMannequinFromRig(const MannequinRig &r)
+inline std::vector<Tri3D> buildAnatomicalMannequin(const MannequinRig &r)
 {
     std::vector<Tri3D> m;
-    const QColor body(205, 212, 222);
-    const QColor joint(150, 165, 185);
-    const QColor headCol(220, 224, 232);
+    const SkeletonJoints j = solveSkeleton(r);
+    const QColor clay(214, 219, 226);
+    const QColor jointClay(184, 192, 204);
+    const QColor headClay(222, 226, 232);
 
     const float hs = r.heightScale;
-    const float ss = r.shoulderScale;
-    const float hd = r.headScale;
+    const float ss = r.shoulderScale * (r.bodyType == 1 ? 0.86f : (r.bodyType == 2 ? 0.88f : 1.0f));
+    const float headMul = (r.bodyType == 2 ? 1.18f : 1.0f);
 
-    addBox(m, QVector3D(0.0f,  0.76f * hs, 0.0f), QVector3D(0.13f * hd, 0.16f * hd, 0.14f * hd), QVector3D(r.torsoBend * 0.4f, r.headYaw, 0), headCol);
-    addBox(m, QVector3D(0.0f,  0.56f * hs, 0.0f), QVector3D(0.06f, 0.06f * hs, 0.06f), QVector3D(0, 0, 0), joint);
-    addBox(m, QVector3D(0.0f,  0.30f * hs, 0.0f), QVector3D(0.21f * ss, 0.22f * hs, 0.12f), QVector3D(r.torsoBend, 0, 0), body);
-    addBox(m, QVector3D(0.0f,  0.00f,      0.0f), QVector3D(0.18f * ss, 0.10f * hs, 0.11f), QVector3D(0, 0, 0), joint);
+    // 1. Sculpted Head (cranium + chin/jaw) & Neck
+    addEllipsoid(m, j.head + QVector3D(0, 0.02f * headMul, 0),
+                 QVector3D(0.105f * headMul, 0.135f * headMul, 0.115f * headMul),
+                 r.torsoBend * 0.4f + r.headPitch, r.headYaw, 0, 8, 12, headClay);
+    addEllipsoid(m, j.head + QVector3D(0, -0.05f * headMul, 0.025f * headMul),
+                 QVector3D(0.072f * headMul, 0.085f * headMul, 0.085f * headMul),
+                 r.torsoBend * 0.4f + r.headPitch, r.headYaw, 0, 6, 10, headClay);
+    addTaperedLimb(m, j.chest + QVector3D(0, 0.09f * hs, 0), j.head + QVector3D(0, -0.09f * headMul, 0), 0.050f, 0.044f, 10, clay);
 
-    const float armX = 0.29f * ss;
-    addBox(m, QVector3D(-armX, 0.34f * hs, 0.0f), QVector3D(0.065f, 0.17f * hs, 0.065f), QVector3D(r.lArmPitch, 0, r.lArmSpread), body);
-    addBox(m, QVector3D(-armX - 0.04f + std::sin(r.lArmSpread * 0.0174f) * 0.20f, 0.02f * hs, std::sin(r.lArmPitch * 0.0174f) * 0.24f),
-           QVector3D(0.055f, 0.16f * hs, 0.055f), QVector3D(r.lArmPitch * 1.15f, 0, r.lArmSpread), headCol);
+    // 2. Anatomical Torso (Ribcage + Waist + Pelvis)
+    const float waistW = (r.bodyType == 1 ? 0.115f : 0.138f) * r.shoulderScale;
+    const float pelvisW = (r.bodyType == 1 ? 0.172f : 0.155f) * r.shoulderScale;
+    addEllipsoid(m, j.chest,  QVector3D(0.175f * ss, 0.165f * hs, 0.105f), r.torsoBend, 0, 0, 8, 12, clay);
+    addTaperedLimb(m, j.pelvis, j.chest, pelvisW * 0.78f, waistW, 12, clay);
+    addEllipsoid(m, j.pelvis, QVector3D(pelvisW, 0.11f * hs, 0.105f), 0, 0, 0, 7, 12, jointClay);
 
-    addBox(m, QVector3D( armX, 0.34f * hs, 0.0f), QVector3D(0.065f, 0.17f * hs, 0.065f), QVector3D(r.rArmPitch, 0, r.rArmSpread), body);
-    addBox(m, QVector3D( armX + 0.04f + std::sin(r.rArmSpread * 0.0174f) * 0.20f, 0.02f * hs, std::sin(r.rArmPitch * 0.0174f) * 0.24f),
-           QVector3D(0.055f, 0.16f * hs, 0.055f), QVector3D(r.rArmPitch * 1.15f, 0, r.rArmSpread), headCol);
+    // 3. Connected Arms (Shoulder -> Upper Arm -> Elbow -> Forearm -> Wrist -> Sculpted Hand)
+    auto buildArm = [&](const QVector3D &sh, const QVector3D &el, const QVector3D &wr, const QVector3D &ha) {
+        addEllipsoid(m, sh, QVector3D(0.058f, 0.058f, 0.058f), 0, 0, 0, 6, 10, jointClay);
+        addTaperedLimb(m, sh, el, 0.052f, 0.042f, 10, clay);
+        addEllipsoid(m, el, QVector3D(0.043f, 0.043f, 0.043f), 0, 0, 0, 5, 10, jointClay);
+        addTaperedLimb(m, el, wr, 0.041f, 0.030f, 10, clay);
+        addEllipsoid(m, wr, QVector3D(0.030f, 0.030f, 0.030f), 0, 0, 0, 5, 8, jointClay);
+        addEllipsoid(m, (wr + ha) * 0.5f, QVector3D(0.026f, 0.052f, 0.036f), 0, 0, 0, 5, 8, headClay);
+    };
+    buildArm(j.lShoulder, j.lElbow, j.lWrist, j.lHand);
+    buildArm(j.rShoulder, j.rElbow, j.rWrist, j.rHand);
 
-    addBox(m, QVector3D(-0.11f * ss, -0.28f * hs, std::sin(r.lLegPitch * 0.0174f) * 0.15f), QVector3D(0.08f, 0.21f * hs, 0.08f), QVector3D(r.lLegPitch, 0, 0), body);
-    addBox(m, QVector3D(-0.11f * ss, -0.68f * hs, std::sin(r.lLegPitch * 0.0174f) * 0.28f), QVector3D(0.065f, 0.20f * hs, 0.065f), QVector3D(r.lLegPitch * 0.5f, 0, 0), joint);
-
-    addBox(m, QVector3D( 0.11f * ss, -0.28f * hs, std::sin(r.rLegPitch * 0.0174f) * 0.15f), QVector3D(0.08f, 0.21f * hs, 0.08f), QVector3D(r.rLegPitch, 0, 0), body);
-    addBox(m, QVector3D( 0.11f * ss, -0.68f * hs, std::sin(r.rLegPitch * 0.0174f) * 0.28f), QVector3D(0.065f, 0.20f * hs, 0.065f), QVector3D(r.rLegPitch * 0.5f, 0, 0), joint);
+    // 4. Connected Legs (Hip -> Thigh -> Knee -> Calf -> Ankle -> Sculpted Foot)
+    auto buildLeg = [&](const QVector3D &hi, const QVector3D &kn, const QVector3D &an, const QVector3D &fo) {
+        addEllipsoid(m, hi, QVector3D(0.072f, 0.072f, 0.072f), 0, 0, 0, 6, 10, jointClay);
+        addTaperedLimb(m, hi, kn, 0.074f, 0.052f, 12, clay);
+        addEllipsoid(m, kn, QVector3D(0.053f, 0.053f, 0.053f), 0, 0, 0, 5, 10, jointClay);
+        addTaperedLimb(m, kn, an, 0.052f, 0.035f, 12, clay);
+        addEllipsoid(m, an, QVector3D(0.036f, 0.036f, 0.036f), 0, 0, 0, 5, 8, jointClay);
+        addTaperedLimb(m, an, fo, 0.034f, 0.028f, 10, headClay);
+        addEllipsoid(m, fo, QVector3D(0.036f, 0.024f, 0.045f), 0, 0, 0, 5, 8, headClay);
+    };
+    buildLeg(j.lHip, j.lKnee, j.lAnkle, j.lFoot);
+    buildLeg(j.rHip, j.rKnee, j.rAnkle, j.rFoot);
 
     return m;
 }
 
-// Photo Pose Scanner: analyzes foreground silhouette distribution to estimate arm/leg/torso pose
-inline MannequinRig estimatePoseFromPhoto(const QImage &photo)
+inline MannequinRig estimatePoseFromPhoto(const QImage &photo, int bodyType)
 {
     MannequinRig rig;
+    rig.bodyType = bodyType;
     if (photo.isNull()) return rig;
     QImage img = photo.scaled(120, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32);
     const int W = img.width(), H = img.height();
-
-    // Sample corner background color
     const QColor bg = QColor(img.pixel(1, 1));
     auto isFg = [&](int x, int y) {
         const QRgb px = img.pixel(x, y);
         if (qAlpha(px) < 40) return false;
-        const int diff = std::abs(qRed(px) - bg.red()) + std::abs(qGreen(px) - bg.green()) + std::abs(qBlue(px) - bg.blue());
-        return diff > 55;
+        return (std::abs(qRed(px) - bg.red()) + std::abs(qGreen(px) - bg.green()) + std::abs(qBlue(px) - bg.blue())) > 55;
     };
 
-    double lArmY = 0, lArmC = 0, rArmY = 0, rArmC = 0;
-    double topX = 0, topC = 0, botX = 0, botC = 0;
+    double lArmY = 0, lArmC = 0, rArmY = 0, rArmC = 0, topX = 0, topC = 0, botX = 0, botC = 0;
     int lLegMinX = W, rLegMaxX = 0;
-
     for (int y = 0; y < H; ++y) {
         for (int x = 0; x < W; ++x) {
             if (!isFg(x, y)) continue;
-            const double ny = static_cast<double>(y) / H;
-            const double nx = static_cast<double>(x) / W;
+            const double ny = static_cast<double>(y) / H, nx = static_cast<double>(x) / W;
             if (ny < 0.28) { topX += nx; ++topC; }
             if (ny > 0.20 && ny < 0.62) {
                 if (nx < 0.38) { lArmY += ny; ++lArmC; }
@@ -232,26 +327,22 @@ inline MannequinRig estimatePoseFromPhoto(const QImage &photo)
             }
         }
     }
-
     if (lArmC > 8) {
-        const double avgY = lArmY / lArmC; // higher arm -> smaller ny -> more negative pitch
-        rig.lArmPitch = static_cast<float>(std::max(-140.0, std::min(75.0, (avgY - 0.42) * 320.0)));
-        rig.lArmSpread = -32.0f;
+        rig.lArmPitch = static_cast<float>(std::max(-140.0, std::min(75.0, (lArmY / lArmC - 0.42) * 320.0)));
+        rig.lArmSpread = -32.0f; rig.lElbowBend = 35.0f;
     }
     if (rArmC > 8) {
-        const double avgY = rArmY / rArmC;
-        rig.rArmPitch = static_cast<float>(std::max(-140.0, std::min(75.0, (avgY - 0.42) * 320.0)));
-        rig.rArmSpread = 32.0f;
+        rig.rArmPitch = static_cast<float>(std::max(-140.0, std::min(75.0, (rArmY / rArmC - 0.42) * 320.0)));
+        rig.rArmSpread = 32.0f; rig.rElbowBend = 35.0f;
     }
     if (topC > 5 && botC > 5) {
         const double lean = (topX / topC) - (botX / botC);
         rig.torsoBend = static_cast<float>(std::max(-35.0, std::min(35.0, lean * 120.0)));
         rig.headYaw   = static_cast<float>(std::max(-45.0, std::min(45.0, lean * 150.0)));
     }
-    const double legSpan = static_cast<double>(std::max(0, rLegMaxX - lLegMinX)) / std::max(1, W);
-    if (legSpan > 0.32) {
-        rig.lLegPitch = 30.0f;
-        rig.rLegPitch = -28.0f;
+    if (static_cast<double>(std::max(0, rLegMaxX - lLegMinX)) / std::max(1, W) > 0.32) {
+        rig.lLegPitch = 30.0f; rig.lKneeBend = 25.0f;
+        rig.rLegPitch = -28.0f; rig.rKneeBend = 25.0f;
     }
     return rig;
 }
@@ -268,12 +359,9 @@ inline void normalizeMesh(std::vector<Tri3D> &tris)
     }
     const QVector3D center = (minV + maxV) * 0.5f;
     const QVector3D span = maxV - minV;
-    const float maxDim = std::max({0.001f, span.x(), span.y(), span.z()});
-    const float scale = 1.6f / maxDim;
+    const float scale = 1.55f / std::max({0.001f, span.x(), span.y(), span.z()});
     for (auto &t : tris) {
-        t.a = (t.a - center) * scale;
-        t.b = (t.b - center) * scale;
-        t.c = (t.c - center) * scale;
+        t.a = (t.a - center) * scale; t.b = (t.b - center) * scale; t.c = (t.c - center) * scale;
     }
 }
 
@@ -291,29 +379,20 @@ inline bool load3DModelFile(const QString &filePath, std::vector<Tri3D> &outMesh
             if (84 + static_cast<qint64>(triCount) * 50 <= bytes.size() && triCount > 0 && triCount < 500000) {
                 tris.reserve(triCount);
                 for (quint32 i = 0; i < triCount; ++i) {
-                    const char *ptr = bytes.constData() + 84 + i * 50 + 12; // skip normal
-                    float coords[9];
-                    std::memcpy(coords, ptr, 36);
-                    tris.push_back({
-                        QVector3D(coords[0], coords[1], coords[2]),
-                        QVector3D(coords[3], coords[4], coords[5]),
-                        QVector3D(coords[6], coords[7], coords[8]),
-                        QColor(210, 216, 226)
-                    });
+                    const char *ptr = bytes.constData() + 84 + i * 50 + 12;
+                    float c[9]; std::memcpy(c, ptr, 36);
+                    tris.push_back({QVector3D(c[0], c[1], c[2]), QVector3D(c[3], c[4], c[5]), QVector3D(c[6], c[7], c[8]), QColor(214, 219, 226)});
                 }
             }
         }
     } else {
-        // Wavefront .OBJ
         std::vector<QVector3D> verts;
         QTextStream in(&f);
         while (!in.atEnd()) {
             const QString line = in.readLine().trimmed();
             if (line.startsWith(QStringLiteral("v "))) {
                 const QStringList parts = line.split(QRegExp(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
-                if (parts.size() >= 4) {
-                    verts.push_back(QVector3D(parts[1].toFloat(), parts[2].toFloat(), parts[3].toFloat()));
-                }
+                if (parts.size() >= 4) verts.push_back(QVector3D(parts[1].toFloat(), parts[2].toFloat(), parts[3].toFloat()));
             } else if (line.startsWith(QStringLiteral("f "))) {
                 const QStringList parts = line.split(QRegExp(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
                 std::vector<int> idx;
@@ -322,12 +401,11 @@ inline bool load3DModelFile(const QString &filePath, std::vector<Tri3D> &outMesh
                     if (vi > 0 && vi <= static_cast<int>(verts.size())) idx.push_back(vi - 1);
                 }
                 for (size_t i = 1; i + 1 < idx.size(); ++i) {
-                    tris.push_back({verts[idx[0]], verts[idx[i]], verts[idx[i + 1]], QColor(208, 214, 224)});
+                    tris.push_back({verts[idx[0]], verts[idx[i]], verts[idx[i + 1]], QColor(214, 219, 226)});
                 }
             }
         }
     }
-
     if (tris.empty()) return false;
     normalizeMesh(tris);
     outMesh = std::move(tris);
@@ -355,8 +433,8 @@ inline QImage extractSobelLineart(const QImage &src)
             const int gy = -lum(x - 1, y - 1) - 2 * lum(x, y - 1) - lum(x + 1, y - 1)
                            + lum(x - 1, y + 1) + 2 * lum(x, y + 1) + lum(x + 1, y + 1);
             const int mag = std::min(255, static_cast<int>(std::sqrt(static_cast<double>(gx * gx + gy * gy))));
-            if (mag > 42) {
-                dst[x] = qRgba(12, 12, 16, std::min(255, (mag - 30) * 2));
+            if (mag > 36) {
+                dst[x] = qRgba(12, 12, 16, std::min(255, (mag - 24) * 2));
             }
         }
     }
@@ -369,14 +447,14 @@ public:
     explicit Marina3DViewport(QWidget *parent = nullptr)
         : QWidget(parent)
     {
-        setMinimumHeight(195);
+        setMinimumHeight(235);
         setMouseTracking(true);
         setToolTip(QStringLiteral(
             "Arrastra el fondo: orbitar cámara 360°\n"
             "Arrastra los puntos azules (IK): mover cabeza, manos o pies directamente\n"
             "Rueda del ratón: Zoom"));
-        m_rig = presetRig(0);
-        m_mesh = buildMannequinFromRig(m_rig);
+        m_rig = presetRig(0, 0);
+        m_mesh = buildAnatomicalMannequin(m_rig);
     }
 
     MannequinRig &rig() { return m_rig; }
@@ -384,15 +462,22 @@ public:
     void rebuildMannequin()
     {
         m_customMesh = false;
-        m_mesh = buildMannequinFromRig(m_rig);
+        m_mesh = buildAnatomicalMannequin(m_rig);
         update();
     }
 
     void setPose(int poseIdx)
     {
-        const float hs = m_rig.heightScale, ss = m_rig.shoulderScale, hd = m_rig.headScale;
-        m_rig = presetRig(poseIdx);
-        m_rig.heightScale = hs; m_rig.shoulderScale = ss; m_rig.headScale = hd;
+        const float hs = m_rig.heightScale, ss = m_rig.shoulderScale;
+        const int bt = m_rig.bodyType;
+        m_rig = presetRig(poseIdx, bt);
+        m_rig.heightScale = hs; m_rig.shoulderScale = ss;
+        rebuildMannequin();
+    }
+
+    void setBodyType(int bt)
+    {
+        m_rig.bodyType = bt;
         rebuildMannequin();
     }
 
@@ -417,25 +502,23 @@ public:
     void setLightAzimuth(float deg) { m_lightAzimuth = deg; update(); }
     void setMangaFov(float camDist) { m_camDist = camDist; update(); }
 
-    QImage renderToImage(int targetW, int targetH, bool transparentBg, bool drawIKHandles = false) const
+    QImage renderToImage(int targetW, int targetH, bool transparentBg, bool drawStudioGuides = false) const
     {
         QImage img(targetW, targetH, QImage::Format_ARGB32);
-        img.fill(transparentBg ? Qt::transparent : QColor(30, 32, 38));
+        img.fill(transparentBg ? Qt::transparent : QColor(34, 36, 42));
 
         QPainter p(&img);
         p.setRenderHint(QPainter::Antialiasing, true);
 
         const float lr = m_lightAzimuth * static_cast<float>(M_PI / 180.0);
-        const QVector3D lightDir = QVector3D(std::cos(lr), 0.7f, std::sin(lr)).normalized();
+        const QVector3D keyLight = QVector3D(std::cos(lr), 0.72f, std::sin(lr)).normalized();
+        const QVector3D fillLight = QVector3D(-std::cos(lr), 0.35f, 0.55f).normalized();
         const QVector3D viewDir(0.0f, 0.0f, 1.0f);
-        const QVector3D halfVec = (lightDir + viewDir).normalized();
-
-        struct ProjectedTri { QPolygonF poly; float depth; QColor color; };
-        std::vector<ProjectedTri> drawList;
-        drawList.reserve(m_mesh.size());
+        const QVector3D halfVec = (keyLight + viewDir).normalized();
 
         const float scale = std::min(targetW, targetH) * 0.44f * m_zoom;
-        const float cx = targetW * 0.5f, cy = targetH * 0.5f;
+        const float cx = targetW * 0.5f;
+        const float cy = targetH * 0.52f;
 
         auto xform = [&](const QVector3D &v) { return rotX(rotY(v, m_yaw), m_pitch); };
         auto proj = [&](const QVector3D &v) {
@@ -444,21 +527,37 @@ public:
             return QPointF(cx + v.x() * scale * f, cy - v.y() * scale * f);
         };
 
+        // 1. CSP-style 3D perspective floor grid
+        if (drawStudioGuides) {
+            p.setPen(QPen(QColor(72, 78, 92, 120), 1));
+            const float floorY = -0.86f * m_rig.heightScale;
+            for (int g = -4; g <= 4; ++g) {
+                const float v = g * 0.28f;
+                p.drawLine(proj(xform(QVector3D(v, floorY, -1.12f))), proj(xform(QVector3D(v, floorY,  1.12f))));
+                p.drawLine(proj(xform(QVector3D(-1.12f, floorY, v))), proj(xform(QVector3D( 1.12f, floorY, v))));
+            }
+        }
+
+        // 2. Smooth 3-point clay shaded triangles (NO black wireframe edges!)
+        struct ProjectedTri { QPolygonF poly; float depth; QColor color; };
+        std::vector<ProjectedTri> drawList;
+        drawList.reserve(m_mesh.size());
+
         for (const auto &tri : m_mesh) {
             const QVector3D va = xform(tri.a), vb = xform(tri.b), vc = xform(tri.c);
             const QVector3D n = QVector3D::crossProduct(vb - va, vc - va).normalized();
-            if (n.z() < -0.15f) continue;
+            if (n.z() < -0.10f) continue;
 
-            // PBR-style Diffuse + Blinn-Phong Specular + Fresnel Rim highlight
-            const float ndl = std::max(0.0f, QVector3D::dotProduct(n, lightDir));
-            const float spec = std::pow(std::max(0.0f, QVector3D::dotProduct(n, halfVec)), 18.0f) * 0.35f;
-            const float rim  = std::pow(1.0f - std::max(0.0f, n.z()), 2.2f) * 0.18f;
-            const float shade = std::min(1.0f, 0.22f + 0.72f * ndl + spec + rim);
+            const float ndl = std::max(0.0f, QVector3D::dotProduct(n, keyLight));
+            const float fill = std::max(0.0f, QVector3D::dotProduct(n, fillLight)) * 0.26f;
+            const float spec = std::pow(std::max(0.0f, QVector3D::dotProduct(n, halfVec)), 22.0f) * 0.28f;
+            const float rim  = std::pow(1.0f - std::max(0.0f, n.z()), 2.4f) * 0.20f;
+            const float shade = std::min(1.0f, 0.24f + 0.62f * ndl + fill + spec + rim);
 
             const QColor shaded(
-                std::min(255, static_cast<int>(tri.baseColor.red() * shade + spec * 70)),
-                std::min(255, static_cast<int>(tri.baseColor.green() * shade + spec * 75)),
-                std::min(255, static_cast<int>(tri.baseColor.blue() * shade + spec * 85)));
+                std::min(255, static_cast<int>(tri.baseColor.red() * shade + spec * 55)),
+                std::min(255, static_cast<int>(tri.baseColor.green() * shade + spec * 58)),
+                std::min(255, static_cast<int>(tri.baseColor.blue() * shade + spec * 65)));
 
             QPolygonF poly;
             poly << proj(va) << proj(vb) << proj(vc);
@@ -469,21 +568,33 @@ public:
             return a.depth < b.depth;
         });
 
-        p.setPen(QPen(QColor(22, 24, 30, 130), 1));
         for (const auto &d : drawList) {
+            // Matching pen color eliminates sub-pixel seams while keeping smooth clay look (zero black mesh lines!)
+            p.setPen(QPen(d.color, 0.6));
             p.setBrush(d.color);
             p.drawPolygon(d.poly);
         }
 
-        // Draw interactive IK control spheres in viewport
-        if (drawIKHandles && !m_customMesh) {
-            const IKHandles3D h = computeIKHandles(m_rig);
-            const QVector3D pts[5] = {h.head, h.lHand, h.rHand, h.lFoot, h.rFoot};
-            for (int i = 0; i < 5; ++i) {
-                const QPointF sp = proj(xform(pts[i]));
-                p.setPen(QPen(Qt::white, 1.5));
-                p.setBrush(i == m_activeHandle ? QColor(245, 166, 35) : QColor(74, 158, 240, 215));
-                p.drawEllipse(sp, 5.5, 5.5);
+        // 3. CSP-style subtle facial centerline & eye-line guide on head + IK handles
+        if (!m_customMesh) {
+            const SkeletonJoints j = solveSkeleton(m_rig);
+            const float headMul = (m_rig.bodyType == 2 ? 1.18f : 1.0f);
+            const QVector3D fTop = j.head + applyEuler(QVector3D(0,  0.11f * headMul, 0.118f * headMul), m_rig.torsoBend * 0.4f + m_rig.headPitch, m_rig.headYaw, 0);
+            const QVector3D fBot = j.head + applyEuler(QVector3D(0, -0.09f * headMul, 0.105f * headMul), m_rig.torsoBend * 0.4f + m_rig.headPitch, m_rig.headYaw, 0);
+            const QVector3D eL   = j.head + applyEuler(QVector3D(-0.08f * headMul, 0.01f * headMul, 0.105f * headMul), m_rig.torsoBend * 0.4f + m_rig.headPitch, m_rig.headYaw, 0);
+            const QVector3D eR   = j.head + applyEuler(QVector3D( 0.08f * headMul, 0.01f * headMul, 0.105f * headMul), m_rig.torsoBend * 0.4f + m_rig.headPitch, m_rig.headYaw, 0);
+            p.setPen(QPen(QColor(110, 125, 148, 175), 1.1));
+            p.drawLine(proj(xform(fTop)), proj(xform(fBot)));
+            p.drawLine(proj(xform(eL)), proj(xform(eR)));
+
+            if (drawStudioGuides) {
+                const QVector3D pts[5] = {j.head, j.lHand, j.rHand, j.lFoot, j.rFoot};
+                for (int i = 0; i < 5; ++i) {
+                    const QPointF sp = proj(xform(pts[i]));
+                    p.setPen(QPen(Qt::white, 1.4));
+                    p.setBrush(i == m_activeHandle ? QColor(245, 166, 35) : QColor(74, 158, 240, 210));
+                    p.drawEllipse(sp, 5.0, 5.0);
+                }
             }
         }
         p.end();
@@ -503,9 +614,9 @@ protected:
         m_activeHandle = -1;
         if (!m_customMesh && (e->buttons() & Qt::LeftButton)) {
             const float scale = std::min(width(), height()) * 0.44f * m_zoom;
-            const float cx = width() * 0.5f, cy = height() * 0.5f;
-            const IKHandles3D h = computeIKHandles(m_rig);
-            const QVector3D pts[5] = {h.head, h.lHand, h.rHand, h.lFoot, h.rFoot};
+            const float cx = width() * 0.5f, cy = height() * 0.52f;
+            const SkeletonJoints j = solveSkeleton(m_rig);
+            const QVector3D pts[5] = {j.head, j.lHand, j.rHand, j.lFoot, j.rFoot};
             for (int i = 0; i < 5; ++i) {
                 const QVector3D tv = rotX(rotY(pts[i], m_yaw), m_pitch);
                 const float f = m_camDist / std::max(0.45f, m_camDist - tv.z());
@@ -526,41 +637,37 @@ protected:
         m_lastPos = e->pos();
 
         if (m_activeHandle >= 0 && !m_customMesh) {
-            // Direct IK joint dragging
-            if (m_activeHandle == 0) { // Head
+            if (m_activeHandle == 0) {
                 m_rig.headYaw = std::max(-75.0f, std::min(75.0f, m_rig.headYaw + delta.x() * 1.1f));
-                m_rig.torsoBend = std::max(-45.0f, std::min(45.0f, m_rig.torsoBend + delta.y() * 0.7f));
-            } else if (m_activeHandle == 1) { // Left Hand
-                m_rig.lArmPitch  = std::max(-150.0f, std::min(90.0f, m_rig.lArmPitch + delta.y() * 1.4f));
-                m_rig.lArmSpread = std::max(-85.0f,  std::min(25.0f, m_rig.lArmSpread + delta.x() * 1.1f));
-            } else if (m_activeHandle == 2) { // Right Hand
-                m_rig.rArmPitch  = std::max(-150.0f, std::min(90.0f, m_rig.rArmPitch + delta.y() * 1.4f));
-                m_rig.rArmSpread = std::max(-25.0f,  std::min(85.0f, m_rig.rArmSpread + delta.x() * 1.1f));
-            } else if (m_activeHandle == 3) { // Left Foot
+                m_rig.headPitch = std::max(-40.0f, std::min(40.0f, m_rig.headPitch + delta.y() * 0.8f));
+            } else if (m_activeHandle == 1) {
+                m_rig.lArmPitch  = std::max(-155.0f, std::min(90.0f, m_rig.lArmPitch + delta.y() * 1.3f));
+                m_rig.lArmSpread = std::max(-90.0f,  std::min(25.0f, m_rig.lArmSpread + delta.x() * 1.0f));
+            } else if (m_activeHandle == 2) {
+                m_rig.rArmPitch  = std::max(-155.0f, std::min(90.0f, m_rig.rArmPitch + delta.y() * 1.3f));
+                m_rig.rArmSpread = std::max(-25.0f,  std::min(90.0f, m_rig.rArmSpread + delta.x() * 1.0f));
+            } else if (m_activeHandle == 3) {
                 m_rig.lLegPitch = std::max(-75.0f, std::min(95.0f, m_rig.lLegPitch - delta.y() * 1.2f));
-            } else if (m_activeHandle == 4) { // Right Foot
+                m_rig.lKneeBend = std::max(0.0f,   std::min(120.0f, m_rig.lKneeBend + delta.x() * 0.8f));
+            } else if (m_activeHandle == 4) {
                 m_rig.rLegPitch = std::max(-75.0f, std::min(95.0f, m_rig.rLegPitch - delta.y() * 1.2f));
+                m_rig.rKneeBend = std::max(0.0f,   std::min(120.0f, m_rig.rKneeBend - delta.x() * 0.8f));
             }
             rebuildMannequin();
             return;
         }
 
-        // Orbit camera
         m_yaw += delta.x() * 0.7f;
         m_pitch = std::max(-85.0f, std::min(85.0f, m_pitch + delta.y() * 0.7f));
         update();
     }
 
-    void mouseReleaseEvent(QMouseEvent *) override
-    {
-        m_activeHandle = -1;
-        update();
-    }
+    void mouseReleaseEvent(QMouseEvent *) override { m_activeHandle = -1; update(); }
 
     void wheelEvent(QWheelEvent *e) override
     {
         const float factor = (e->angleDelta().y() > 0) ? 1.1f : 0.9f;
-        m_zoom = std::max(0.35f, std::min(3.0f, m_zoom * factor));
+        m_zoom = std::max(0.4f, std::min(3.0f, m_zoom * factor));
         update();
     }
 
@@ -569,11 +676,11 @@ private:
     std::vector<Tri3D> m_mesh;
     bool m_customMesh = false;
     int m_activeHandle = -1;
-    float m_yaw = 22.0f;
-    float m_pitch = 8.0f;
-    float m_zoom = 1.0f;
-    float m_camDist = 3.2f;
-    float m_lightAzimuth = 40.0f;
+    float m_yaw = 18.0f;
+    float m_pitch = 6.0f;
+    float m_zoom = 0.92f;
+    float m_camDist = 3.4f;
+    float m_lightAzimuth = 38.0f;
     QPoint m_lastPos;
 };
 
@@ -598,6 +705,14 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vm)
     auto *viewport = new Marina3DViewport(root);
     layout->addWidget(viewport);
 
+    auto *bodyRow = new QHBoxLayout();
+    auto *cbBody = new QComboBox(root);
+    cbBody->addItems({QStringLiteral("Cuerpo: Estándar"), QStringLiteral("Cuerpo: Femenino"), QStringLiteral("Cuerpo: Anime")});
+    auto *btnObj = new QPushButton(QStringLiteral(".OBJ/.STL"), root);
+    bodyRow->addWidget(cbBody, 1);
+    bodyRow->addWidget(btnObj);
+    layout->addLayout(bodyRow);
+
     auto *poseRow = new QHBoxLayout();
     auto *cbPose = new QComboBox(root);
     cbPose->addItems({
@@ -607,16 +722,10 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vm)
         QStringLiteral("Pose: Salto dinámico"),
         QStringLiteral("Pose: Guardia / Combate")
     });
-    auto *btnObj = new QPushButton(QStringLiteral(".OBJ/.STL"), root);
+    auto *btnPhotoPose = new QPushButton(QStringLiteral("Foto→Pose"), root);
     poseRow->addWidget(cbPose, 1);
-    poseRow->addWidget(btnObj);
+    poseRow->addWidget(btnPhotoPose);
     layout->addLayout(poseRow);
-
-    auto *scanRow = new QHBoxLayout();
-    auto *btnPhotoPose = new QPushButton(QStringLiteral("Escáner Foto → Pose"), root);
-    btnPhotoPose->setToolTip(QStringLiteral("Analiza una foto de referencia y ajusta la pose del maniquí 3D"));
-    scanRow->addWidget(btnPhotoPose);
-    layout->addLayout(scanRow);
 
     auto *actRow = new QHBoxLayout();
     auto *btnStamp = new QPushButton(QStringLiteral("Estampar 3D"), root);
@@ -646,40 +755,37 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vm)
 
     addMiniSlider(QStringLiteral("Cabeza"),     -70,  70,   0, [viewport](int v) { viewport->rig().headYaw = v; viewport->rebuildMannequin(); });
     addMiniSlider(QStringLiteral("Torso"),      -45,  45,   0, [viewport](int v) { viewport->rig().torsoBend = v; viewport->rebuildMannequin(); });
-    addMiniSlider(QStringLiteral("Brazo Izq"), -150,  90,   0, [viewport](int v) { viewport->rig().lArmPitch = v; viewport->rebuildMannequin(); });
-    addMiniSlider(QStringLiteral("Brazo Der"), -150,  90,   0, [viewport](int v) { viewport->rig().rArmPitch = v; viewport->rebuildMannequin(); });
+    addMiniSlider(QStringLiteral("Brazo Izq"), -150,  90,   8, [viewport](int v) { viewport->rig().lArmPitch = v; viewport->rebuildMannequin(); });
+    addMiniSlider(QStringLiteral("Codo Izq"),     0, 125,  14, [viewport](int v) { viewport->rig().lElbowBend = v; viewport->rebuildMannequin(); });
+    addMiniSlider(QStringLiteral("Brazo Der"), -150,  90,   8, [viewport](int v) { viewport->rig().rArmPitch = v; viewport->rebuildMannequin(); });
+    addMiniSlider(QStringLiteral("Codo Der"),     0, 125,  14, [viewport](int v) { viewport->rig().rElbowBend = v; viewport->rebuildMannequin(); });
     addMiniSlider(QStringLiteral("Pierna Izq"), -70,  95,   0, [viewport](int v) { viewport->rig().lLegPitch = v; viewport->rebuildMannequin(); });
     addMiniSlider(QStringLiteral("Pierna Der"), -70,  95,   0, [viewport](int v) { viewport->rig().rLegPitch = v; viewport->rebuildMannequin(); });
     addMiniSlider(QStringLiteral("Altura"),      70, 130, 100, [viewport](int v) { viewport->rig().heightScale = v / 100.0f; viewport->rebuildMannequin(); });
     addMiniSlider(QStringLiteral("Hombros"),     70, 140, 100, [viewport](int v) { viewport->rig().shoulderScale = v / 100.0f; viewport->rebuildMannequin(); });
-    addMiniSlider(QStringLiteral("Persp.Manga"), 14,  50,  32, [viewport](int v) { viewport->setMangaFov(v / 10.0f); });
-    addMiniSlider(QStringLiteral("Luz °"),        0, 360,  40, [viewport](int v) { viewport->setLightAzimuth(static_cast<float>(v)); });
+    addMiniSlider(QStringLiteral("Persp.Manga"), 16,  52,  34, [viewport](int v) { viewport->setMangaFov(v / 10.0f); });
+    addMiniSlider(QStringLiteral("Luz °"),        0, 360,  38, [viewport](int v) { viewport->setLightAzimuth(static_cast<float>(v)); });
 
     layout->addWidget(rigBox);
     layout->addStretch(1);
 
-    QObject::connect(cbPose, QOverload<int>::of(&QComboBox::currentIndexChanged), dock, [viewport](int idx) {
-        viewport->setPose(idx);
-    });
+    QObject::connect(cbBody, QOverload<int>::of(&QComboBox::currentIndexChanged), dock, [viewport](int idx) { viewport->setBodyType(idx); });
+    QObject::connect(cbPose, QOverload<int>::of(&QComboBox::currentIndexChanged), dock, [viewport](int idx) { viewport->setPose(idx); });
     QObject::connect(btnObj, &QPushButton::clicked, dock, [win, viewport]() {
         const QString path = QFileDialog::getOpenFileName(
             win, QStringLiteral("Cargar modelo 3D (.obj / .stl) — Marina Studio"),
             QStandardPaths::writableLocation(QStandardPaths::DesktopLocation),
             QStringLiteral("Modelos 3D (*.obj *.stl)"));
-        if (!path.isEmpty()) {
-            viewport->loadModel(path);
-        }
+        if (!path.isEmpty()) viewport->loadModel(path);
     });
-    QObject::connect(btnPhotoPose, &QPushButton::clicked, dock, [win, viewport]() {
+    QObject::connect(btnPhotoPose, &QPushButton::clicked, dock, [win, viewport, cbBody]() {
         const QString path = QFileDialog::getOpenFileName(
             win, QStringLiteral("Seleccionar foto de pose — Marina Studio"),
             QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
             QStringLiteral("Imágenes (*.png *.jpg *.jpeg *.webp)"));
         if (!path.isEmpty()) {
             QImage photo(path);
-            if (!photo.isNull()) {
-                viewport->applyRig(estimatePoseFromPhoto(photo));
-            }
+            if (!photo.isNull()) viewport->applyRig(estimatePoseFromPhoto(photo, cbBody->currentIndex()));
         }
     });
     QObject::connect(btnStamp, &QPushButton::clicked, dock, [vm, viewport]() {
