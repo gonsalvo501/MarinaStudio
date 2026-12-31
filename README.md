@@ -1,114 +1,24 @@
-![Picture](https://krita.org/images/krita-logo-light.svg)
+# Marina Studio
 
-| CI Name     | Master | Stable | Release |
-| ------------------- | ---------------- | ------ | ------- |
-| Pipeline | [![pipeline status](https://invent.kde.org/graphics/krita/badges/master/pipeline.svg)](https://invent.kde.org/graphics/krita/-/commits/master) | [![pipeline status](https://invent.kde.org/graphics/krita/badges/krita/5.2/pipeline.svg)](https://invent.kde.org/graphics/krita/-/commits/krita/5.2) | [![Latest Release](https://invent.kde.org/graphics/krita/-/badges/release.svg)](https://invent.kde.org/graphics/krita/-/releases) |
+**Marina Studio** es un estudio profesional de ilustración digital, cómic/manga, referencia 3D y animación 2D sin límites de fotogramas ni suscripciones.
 
-Note: Nightly builds are not covered by this table atm
+🌐 **Guía Oficial Completa (Web):** [https://gonsalvo501.github.io/MarinaStudio/](https://gonsalvo501.github.io/MarinaStudio/)
 
-Krita is a free and open source digital painting application. It is for artists who want to create professional work from start to end. Krita is used by comic book artists, illustrators, concept artists, matte and texture painters and in the digital VFX industry.
+---
 
-If you are reading this on GitHub, be aware that this is just a mirror. Our real code repository is provided by KDE: https://invent.kde.org/graphics/krita.git
+## Características principales
 
-![Picture](https://krita.org/images/hero-image-50.webp)
+- **Interfaz de 4 columnas (Oscuro y Claro):** barra superior de solo iconos, *Brush Size* en cuadrícula de círculos, *Tool Sliders*, *Intermediate Color* (malla interactiva de 4 esquinas), *Quick Access*, *Selection Launcher* flotante al seleccionar, barra inferior de lienzo y asistente **Migrar CSP**.
+- **Pantalla de inicio con 4 plantillas en 1 clic:** Ilustración A4 (300 dpi), Cómic/Manga B4 (600 dpi), Webtoon (800×12800 px) y Animación 2D EX (1920×1080 24 fps).
+- **Estudio 3D + Conversión a Lineart (LT):** maniquí humano articulado con poses, controles individuales de huesos, proporciones corporales, Perspectiva Manga (FOV), cargador de modelos `.OBJ`, luz direccional y conversión automática a *lineart* mediante detección de bordes Sobel.
+- **Estudio Cómic / Manga y Capa Pro:** viñetas automáticas con carpetas enmascaradas independientes, tramas (*screentones*) en 1 clic, bocadillos, líneas de enfoque/velocidad, *Clipping Mask* en 1 clic, *Efecto de borde*, *Boceto azul* y gestor multipágina de tomos.
+- **Herramientas Pro EX:** *Vector Lineart* con borrador por intersecciones y edición de grosor local, *Sombreado Automático (Shading Assist)*, *Deformación de Marioneta (Puppet Warp)*, *Hoja de Exposición (Xsheet)* e importador nativo de pinceles `.sut`.
+- **Animación 2D EX sin límite de fotogramas:** línea de tiempo completa, piel de cebolla, curvas de animación y **FFmpeg integrado** para exportar directamente a MP4, GIF y WebM.
 
-### Repository Status
+## Compilación en Windows
 
-For branch: `krita/5.2`
+```powershell
+.\build-marinastudio.ps1
+```
 
-| Freeze type    | Status                                                               |
-|----------------|----------------------------------------------------------------------|
-| Feature Freeze | freeze, features are not allowed                                     |
-| String Freeze  | freeze, all new strings must go through mailto:kde-i18n-doc@kde.org  |
-
-
-### User Manual
-https://docs.krita.org/en/user_manual.html
-
-### Development Notes and Build Instructions
-
-Please follow [the online documentation](https://docs.krita.org/en/untranslatable_pages/building_krita.html).
-
-Other developer guides, notes and wiki:
-
-https://docs.krita.org/en/untranslatable_pages.html
-
-Apidox:
-
-https://api.kde.org/krita/html/index.html
-
-### Bugs and Wishes
-
-https://bugs.kde.org/buglist.cgi?bug_status=UNCONFIRMED&bug_status=CONFIRMED&bug_status=ASSIGNED&bug_status=REOPENED&list_id=1315444&product=krita&query_format=advanced
-
-### Discussion Forum
-
-* https://krita-artists.org/
-
-### IRC channel
-
-Most of the developers hang out here. If you are interested in helping with the project this is a great place to start.
-
-libera.chat, #krita
-
-### Project Website
-
-https://www.krita.org
-
-
-### Nightly builds
-
-#### Unstable
-
-* https://cdn.kde.org/ci-builds/graphics/krita/master/
-
-#### Stable
-
-* https://cdn.kde.org/ci-builds/graphics/krita/krita-5.2/
-
-#### Developers builds
-
-##### Linux build with debug symbols in Qt and Krita
-
-1) Go to Jobs section of Krita's CI: https://invent.kde.org/graphics/krita/-/jobs
-2) Search for the latest `linux-debug-weekly` job
-3) Enter the job and click on Artifacts->Browse
-4) Download the AppImage
-
-##### Linux build with ASAN in Qt and Krita
-
-1) Go to Jobs section of Krita's CI: https://invent.kde.org/graphics/krita/-/jobs
-2) Search for the latest `linux-asan-weekly` job
-3) Enter the job and click on Artifacts->Browse
-4) Download the AppImage
-5) Set up environment variable for ASAN:
-    ```bash
-        export ASAN_OPTIONS=new_delete_type_mismatch=0:detect_leaks=0
-    ```
-6) Run the AppImage in the modified environment
-
-##### Windows build with ASAN in Qt and Krita
-
-1) Go to Jobs section of Krita's CI: https://invent.kde.org/graphics/krita/-/jobs
-2) Search for the latest `windows-asan-weekly` job
-3) Enter the job and click on Artifacts->Browse
-4) Download the .zip file
-5) Open terminal
-6) Set up environment variable for ASAN:
-    ```
-        set ASAN_OPTIONS=new_delete_type_mismatch=0:detect_leaks=0
-    ```
-7) Change working directory to `c:\path\where\you\downloaded\krita-5.3.0-prealpha-git12345\bin`.
-   That is important, otherwise ASAN will not be able to locate llvm-symbolizer.exe and the
-   backtraces generated by ASAN will not contain proper symbols.
-    ```
-        cd c:\path\where\you\downloaded\krita-5.3.0-prealpha-git12345\bin
-    ```
-8) Run krita
-    ```
-        krita.com
-    ```
-
-### License
-
-Krita as a whole is licensed under the GNU Public License, Version 3. Individual files may have a different, but compatible license.
+Consulta la documentación completa de herramientas, paneles y atajos en [docs/index.html](docs/index.html) o en la web oficial: [https://gonsalvo501.github.io/MarinaStudio/](https://gonsalvo501.github.io/MarinaStudio/).
