@@ -248,7 +248,7 @@
   <div class="brand-row">
     <div>
       <div class="brand">Marina Studio</div>
-      <div class="brand-sub">Manual Oficial y Referencia · v1.0</div>
+      <div class="brand-sub">Manual Oficial y Referencia · v1.5</div>
     </div>
     <button class="theme-btn" id="themeToggle" title="Cambiar tema">Claro / Oscuro</button>
   </div>
@@ -491,7 +491,7 @@
     <h2>14. Transformar, Licuar y Deformación de Marioneta (Puppet Warp)</h2>
     <ul>
       <li><strong>Transformación (<kbd>Ctrl+T</kbd>):</strong> en <em>Opciones de herramienta</em> puedes cambiar entre <em>Libre</em>, <em>Perspectiva</em>, <em>Malla (Warp)</em>, <em>Jaula (Cage)</em> y <em>Licuar (Liquify)</em>.</li>
-      <li><strong>Deformación de Marioneta (Puppet Warp):</strong> abre <strong>Pro EX ▾ → Deformación de Marioneta (Puppet Warp)</strong>. Haz clic sobre tu personaje para colocar pines de anclaje (cabeza, hombros, codos, cintura) y arrastra cualquier pin para re-posar tu dibujo suavemente en tiempo real; pulsa <em>Aplicar al lienzo</em> para crear la capa deformada.</li>
+      <li><strong>Deformación de Marioneta / Licuar Multicapa (Puppet Warp):</strong> abre <strong>Pro EX ▾ → Deformación de Marioneta / Licuar Multicapa</strong>. Coloca pines sobre tu dibujo, arrástralos en tiempo real y marca <strong>Licuar Multicapa</strong> si quieres aplicar la misma deformación simultáneamente a <em>todas las capas visibles</em>.</li>
     </ul>
   </section>
 
@@ -503,7 +503,7 @@
       <li><strong>Pluma Vector:</strong> dibuja trazos limpios con grosor configurable.</li>
       <li><strong>Borrador por Intersecciones:</strong> haz clic o pasa el cursor sobre cualquier línea que sobresalga de un cruce; el motor calcula el punto exacto de intersección y elimina solo el sobrante.</li>
       <li><strong>+ Engrosar / - Adelgazar:</strong> pasa el cursor por cualquier tramo de una línea ya dibujada para modular su grosor localmente.</li>
-      <li><strong>Volcar Lineart al Lienzo:</strong> renderiza el dibujo vectorial en alta resolución con antialiasing sobre una nueva capa transparente del documento activo.</li>
+      <li><strong>Volcar Capa Vector (Editable) / Raster:</strong> vuelca tus trazos como una <strong>capa vectorial SVG nativa editable por nodos</strong> directamente en el lienzo principal (o como capa raster en alta resolución).</li>
     </ul>
   </section>
 
@@ -549,16 +549,17 @@
     <h2>20. Estudio 3D articulado, modelos .OBJ y Conversión a Lineart (LT)</h2>
     <p>Abre la pestaña <strong>Estudio 3D + LT</strong> en la columna izquierda interior:</p>
     <ul>
-      <li><strong>Maniquí 3D articulado:</strong> elige entre 5 poses rápidas (<em>De pie</em>, <em>Acción</em>, <em>Sentado</em>, <em>Salto dinámico</em>, <em>Guardia</em>) y ajusta individualmente <em>Cabeza, Torso, Brazo Izq/Der, Pierna Izq/Der</em>, además de <em>Altura</em>, <em>Hombros</em> y <em>Perspectiva Manga (FOV)</em>.</li>
-      <li><strong>Cargar modelos .OBJ:</strong> importa cualquier archivo Wavefront <code>.obj</code> (manos, cabezas, edificios, vehículos, muebles) para usarlo como referencia de perspectiva e iluminación.</li>
+      <li><strong>Maniquí 3D con IK por ratón:</strong> arrastra directamente los <strong>puntos azules IK</strong> de cabeza, manos y pies con el ratón para posar el maniquí en tiempo real, usa las 5 poses rápidas, o pulsa <strong>Escáner Foto → Pose</strong> para estimar la pose desde una foto de referencia.</li>
+      <li><strong>Cargar modelos .OBJ / .STL e iluminación PBR:</strong> importa mallas <code>.obj</code> o <code>.stl</code> con iluminación difusa + especular + luz de borde (Fresnel), y ajusta <em>Perspectiva Manga (FOV)</em> y <em>Luz °</em>.</li>
       <li><strong>Cámara y luz:</strong> arrastra con el ratón para orbitar 360°, usa la rueda para zoom y mueve el deslizador de <em>Luz °</em>.</li>
       <li><strong>Estampar 3D / Lineart (LT):</strong> vuelca el render sombreado a una capa nueva o extrae automáticamente líneas negras limpias sobre fondo transparente mediante detección de bordes Sobel.</li>
     </ul>
   </section>
 
   <section class="doc-section" id="shading-assist" data-cat="Estudio 3D y Sombreado">
-    <h2>21. Sombreado Automático (Shading Assist)</h2>
-    <p>Selecciona tu capa de color base y abre <strong>Pro EX ▾ → Sombreado Automático (Shading Assist)</strong>. Define el ángulo de la fuente de luz (0–360°), la profundidad de sombra en píxeles y el tono (<em>Fría Anime</em>, <em>Cálida Atardecer</em> o <em>Neutra Manga</em>). Marina Studio generará automáticamente una capa de sombra en modo <em>Multiplicar</em> lista para refinar o difuminar.</p>
+    <h2>21. Sombreado Automático (Shading Assist) y Coloreado Automático (Auto-Colorize)</h2>
+    <p><strong>Sombreado Automático:</strong> selecciona tu capa de color base y abre <strong>Pro EX ▾ → Sombreado Automático</strong>. Define ángulo de luz, profundidad y tono para generar automáticamente una capa de sombra en modo <em>Multiplicar</em>.</p>
+    <p><strong>Coloreado Automático (Auto-Colorize):</strong> selecciona tu capa de lineart y abre <strong>Pro EX ▾ → Coloreado Automático</strong>. Haz clic dentro de las regiones cerradas con la paleta rápida (Piel, Pelo, Ojos, Ropa, Fondo o color libre) para propagar color plano limpio y crear automáticamente una capa <em>Color Base (Auto)</em> debajo del lineart.</p>
   </section>
 
   <!-- IX. ANIMACIÓN 2D EX -->
@@ -573,8 +574,9 @@
   </section>
 
   <section class="doc-section" id="xsheet-ffmpeg" data-cat="Animación 2D EX">
-    <h2>23. Hoja de Exposición (Xsheet) y Exportación directa MP4 / GIF</h2>
-    <p>Abre <strong>Pro EX ▾ → Hoja de Exposición (Xsheet) y Exportar MP4/GIF</strong> para navegar fotograma a fotograma en formato vertical tradicional y lanzar la exportación en 1 clic.</p>
+    <h2>23. Cámara 2D Visual, Hoja de Exposición (Xsheet) y Exportación MP4 / GIF</h2>
+    <p><strong>Cámara 2D Visual:</strong> abre <strong>Pro EX ▾ → Cámara 2D Visual (Zoom / Paneo MP4)</strong> para definir encuadre inicial (verde) y final (azul), zoom (1×–3×), paneo X/Y y suavizado <em>Ease-In-Out</em>, exportando directamente el clip MP4 con el <code>ffmpeg.exe</code> integrado.</p>
+    <p><strong>Hoja de Exposición (Xsheet):</strong> abre <strong>Pro EX ▾ → Hoja de Exposición (Xsheet) y Exportar MP4/GIF</strong> para navegar fotograma a fotograma en formato vertical tradicional y lanzar el render de animación completo.</p>
     <div class="tip"><strong>FFmpeg ya integrado:</strong> Marina Studio incluye y autoconfigura <code>ffmpeg.exe</code> al arrancar. Puedes exportar directamente a <strong>MP4 (H.264)</strong>, <strong>GIF animado</strong>, <strong>WebM</strong> o secuencia de PNG sin instalar nada externo.</div>
   </section>
 
