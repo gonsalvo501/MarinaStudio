@@ -115,6 +115,31 @@ public:
         return out;
     }
 
+    QString exportToSvg(int targetW, int targetH) const
+    {
+        const double sx = static_cast<double>(targetW) / std::max(1, width());
+        const double sy = static_cast<double>(targetH) / std::max(1, height());
+        const double sw = (sx + sy) * 0.5;
+
+        QString svg = QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%1\" height=\"%2\" viewBox=\"0 0 %1 %2\">")
+                          .arg(targetW).arg(targetH);
+        for (const auto &st : m_strokes) {
+            if (st.pts.size() < 2) continue;
+            double avgW = 0.0;
+            for (const auto &n : st.pts) avgW += n.width;
+            avgW = std::max(1.0, (avgW / st.pts.size()) * sw);
+
+            QString d = QStringLiteral("M %1 %2").arg(st.pts[0].pos.x() * sx, 0, 'f', 1).arg(st.pts[0].pos.y() * sy, 0, 'f', 1);
+            for (size_t i = 1; i < st.pts.size(); ++i) {
+                d += QStringLiteral(" L %1 %2").arg(st.pts[i].pos.x() * sx, 0, 'f', 1).arg(st.pts[i].pos.y() * sy, 0, 'f', 1);
+            }
+            svg += QStringLiteral("<path d=\"%1\" fill=\"none\" stroke=\"#000000\" stroke-width=\"%2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>")
+                       .arg(d).arg(avgW, 0, 'f', 2);
+        }
+        svg += QStringLiteral("</svg>");
+        return svg;
+    }
+
 protected:
     void paintEvent(QPaintEvent *) override
     {
@@ -320,8 +345,9 @@ inline void openVectorLineartDialog(KisMainWindow *win, KisViewManager *vm)
 
     auto *bUndo  = new QPushButton(QStringLiteral("Deshacer"), &dlg);
     auto *bClear = new QPushButton(QStringLiteral("Limpiar"), &dlg);
-    auto *bBake  = new QPushButton(QStringLiteral("Volcar Lineart al Lienzo"), &dlg);
-    bBake->setStyleSheet(QStringLiteral("background-color: #3a608a; color: #fff; font-weight: 600;"));
+    auto *bBakeVec = new QPushButton(QStringLiteral("Volcar Capa Vector (Editable)"), &dlg);
+    auto *bBake    = new QPushButton(QStringLiteral("Volcar Raster"), &dlg);
+    bBakeVec->setStyleSheet(QStringLiteral("background-color: #3a608a; color: #fff; font-weight: 600;"));
 
     bar->addWidget(bDraw);
     bar->addWidget(bErase);
@@ -331,6 +357,7 @@ inline void openVectorLineartDialog(KisMainWindow *win, KisViewManager *vm)
     bar->addStretch(1);
     bar->addWidget(bUndo);
     bar->addWidget(bClear);
+    bar->addWidget(bBakeVec);
     bar->addWidget(bBake);
     lay->addLayout(bar);
 
@@ -349,6 +376,16 @@ inline void openVectorLineartDialog(KisMainWindow *win, KisViewManager *vm)
     QObject::connect(spinW, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, [canvas](int v) { canvas->setBaseWidth(v); });
     QObject::connect(bUndo,  &QPushButton::clicked, &dlg, [canvas]() { canvas->undoLast(); });
     QObject::connect(bClear, &QPushButton::clicked, &dlg, [canvas]() { canvas->clearAll(); });
+    QObject::connect(bBakeVec, &QPushButton::clicked, &dlg, [&]() {
+        if (vm && vm->image()) {
+            const QString svg = canvas->exportToSvg(vm->image()->width(), vm->image()->height());
+            if (!MarinaComicStudio::addSvgAsVectorLayer(vm, svg, QStringLiteral("Vector Lineart (Editable)"))) {
+                QImage res = canvas->renderHighRes(vm->image()->width(), vm->image()->height());
+                MarinaComicStudio::addQImageAsNewLayer(vm, res, QStringLiteral("Vector Lineart"));
+            }
+            dlg.accept();
+        }
+    });
     QObject::connect(bBake,  &QPushButton::clicked, &dlg, [&]() {
         if (vm && vm->image()) {
             QImage res = canvas->renderHighRes(vm->image()->width(), vm->image()->height());

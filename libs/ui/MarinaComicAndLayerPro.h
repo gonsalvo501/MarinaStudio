@@ -16,6 +16,7 @@
 #include <QColor>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QDomDocument>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -33,8 +34,13 @@
 #include <QWidget>
 
 #include <KoColorSpaceRegistry.h>
+#include <KoShape.h>
+#include <SvgParser.h>
+#include "KisDocument.h"
 #include "KisMainWindow.h"
 #include "KisViewManager.h"
+#include "flake/kis_shape_controller.h"
+#include "flake/kis_shape_layer.h"
 #include "kis_group_layer.h"
 #include "kis_image.h"
 #include "kis_node_manager.h"
@@ -70,6 +76,48 @@ inline bool addQImageAsNewLayer(KisViewManager *viewManager, const QImage &qimg,
     return true;
 }
 
+inline bool addSvgAsVectorLayer(KisViewManager *viewManager, const QString &svgXml, const QString &layerName)
+{
+    if (!viewManager || !viewManager->image() || !viewManager->document()) {
+        return false;
+    }
+    KisImageSP image = viewManager->image();
+    KisDocument *kdoc = viewManager->document();
+    auto *sc = dynamic_cast<KisShapeController *>(kdoc->shapeController());
+    if (!sc) {
+        return false;
+    }
+
+    QDomDocument xmlDoc;
+    if (!xmlDoc.setContent(svgXml)) {
+        return false;
+    }
+
+    SvgParser parser(sc->resourceManager());
+    parser.setResolution(image->bounds(), image->xRes() * 72.0);
+    const QList<KoShape *> shapes = parser.parseSvg(xmlDoc.documentElement());
+    if (shapes.isEmpty()) {
+        return false;
+    }
+
+    KisShapeLayerSP shapeLayer = new KisShapeLayer(sc, image, layerName, OPACITY_OPAQUE_U8);
+    for (KoShape *s : shapes) {
+        shapeLayer->addShape(s);
+    }
+
+    KisNodeSP parent = image->root();
+    KisNodeSP above = viewManager->activeNode();
+    if (above && above->parent()) {
+        parent = above->parent();
+    } else {
+        above = parent->lastChild();
+    }
+
+    image->addNode(shapeLayer, parent, above);
+    image->refreshGraphAsync();
+    return true;
+}
+
 inline void generateComicPanels(KisViewManager *vm, int cols, int rows, int borderPx, int gutterPx)
 {
     if (!vm || !vm->image()) {
@@ -78,15 +126,6 @@ inline void generateComicPanels(KisViewManager *vm, int cols, int rows, int bord
     KisImageSP img = vm->image();
     const int W = img->width();
     const int H = img->height();
-    QImage canvas(W, H, QImage::Format_ARGB32);
-    canvas.fill(Qt::transparent);
-
-    QPainter p(&canvas);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    QPen pen(Qt::black, std::max(2, borderPx), Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
-    p.setPen(pen);
-    p.setBrush(Qt::NoBrush);
-
     const int marginX = std::max(30, W / 18);
     const int marginY = std::max(30, H / 18);
     const int usableW = W - 2 * marginX - (cols - 1) * gutterPx;
@@ -94,15 +133,37 @@ inline void generateComicPanels(KisViewManager *vm, int cols, int rows, int bord
     const int cellW = std::max(20, usableW / std::max(1, cols));
     const int cellH = std::max(20, usableH / std::max(1, rows));
 
+    // Build native node-editable SVG vector panel borders
+    QString svg = QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%1\" height=\"%2\" viewBox=\"0 0 %1 %2\">")
+                      .arg(W).arg(H);
+    const int sw = std::max(2, borderPx);
     for (int r = 0; r < rows; ++r) {
         for (int c = 0; c < cols; ++c) {
             const int x = marginX + c * (cellW + gutterPx);
             const int y = marginY + r * (cellH + gutterPx);
-            p.drawRect(x, y, cellW, cellH);
+            svg += QStringLiteral("<rect x=\"%1\" y=\"%2\" width=\"%3\" height=\"%4\" fill=\"none\" stroke=\"#000000\" stroke-width=\"%5\"/>")
+                       .arg(x).arg(y).arg(cellW).arg(cellH).arg(sw);
+        }
+    }
+    svg += QStringLiteral("</svg>");
+
+    if (addSvgAsVectorLayer(vm, svg, QStringLiteral("Viñetas Vector %1×%2").arg(cols).arg(rows))) {
+        return;
+    }
+
+    // Fallback to raster if vector controller unavailable
+    QImage canvas(W, H, QImage::Format_ARGB32);
+    canvas.fill(Qt::transparent);
+    QPainter p(&canvas);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(QPen(Qt::black, sw, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+    p.setBrush(Qt::NoBrush);
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+            p.drawRect(marginX + c * (cellW + gutterPx), marginY + r * (cellH + gutterPx), cellW, cellH);
         }
     }
     p.end();
-
     addQImageAsNewLayer(vm, canvas, QStringLiteral("Viñetas %1×%2").arg(cols).arg(rows));
 }
 
@@ -173,62 +234,72 @@ inline void generateSpeechBubble(KisViewManager *vm, int bubbleType)
     KisImageSP img = vm->image();
     const int W = img->width();
     const int H = img->height();
-    QImage canvas(W, H, QImage::Format_ARGB32);
-    canvas.fill(Qt::transparent);
-
-    QPainter p(&canvas);
-    p.setRenderHint(QPainter::Antialiasing, true);
-
     const int bw = std::max(220, W / 3);
     const int bh = std::max(150, H / 5);
     const int cx = W / 2;
     const int cy = H / 2;
     const int strokeW = std::max(4, std::min(W, H) / 260);
-    p.setPen(QPen(Qt::black, strokeW, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.setBrush(Qt::white);
 
+    // Build native node-editable SVG speech bubble (tail & contour editable live with Shape Edit tool!)
+    QString svg = QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%1\" height=\"%2\" viewBox=\"0 0 %1 %2\">")
+                      .arg(W).arg(H);
     if (bubbleType == 0) {
-        // Oval with speech tail
-        QPainterPath path;
-        path.addEllipse(QRectF(cx - bw / 2.0, cy - bh / 2.0, bw, bh));
-        QPainterPath tail;
-        tail.moveTo(cx - bw * 0.12, cy + bh * 0.42);
-        tail.lineTo(cx - bw * 0.25, cy + bh * 0.78);
-        tail.lineTo(cx + bw * 0.05, cy + bh * 0.46);
-        tail.closeSubpath();
-        path = path.united(tail);
-        p.drawPath(path);
+        // Oval + editable tail path
+        const double rx = bw * 0.5, ry = bh * 0.5;
+        svg += QStringLiteral("<ellipse cx=\"%1\" cy=\"%2\" rx=\"%3\" ry=\"%4\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%5\"/>")
+                   .arg(cx).arg(cy).arg(rx).arg(ry).arg(strokeW);
+        svg += QStringLiteral("<path d=\"M %1 %2 Q %3 %4 %5 %6 Q %7 %8 %9 %10 Z\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%11\"/>")
+                   .arg(cx - bw * 0.14).arg(cy + bh * 0.38)
+                   .arg(cx - bw * 0.22).arg(cy + bh * 0.62)
+                   .arg(cx - bw * 0.28).arg(cy + bh * 0.78)
+                   .arg(cx - bw * 0.06).arg(cy + bh * 0.58)
+                   .arg(cx + bw * 0.06).arg(cy + bh * 0.42)
+                   .arg(strokeW);
     } else if (bubbleType == 1) {
-        // Thought cloud
-        QPainterPath cloud;
+        // Thought cloud (editable circles)
         const int bumps = 12;
         for (int i = 0; i < bumps; ++i) {
             const double ang = (2.0 * M_PI * i) / bumps;
-            const double bx = cx + std::cos(ang) * (bw * 0.36);
-            const double by = cy + std::sin(ang) * (bh * 0.34);
-            cloud.addEllipse(QPointF(bx, by), bw * 0.15, bh * 0.18);
+            svg += QStringLiteral("<ellipse cx=\"%1\" cy=\"%2\" rx=\"%3\" ry=\"%4\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%5\"/>")
+                       .arg(cx + std::cos(ang) * bw * 0.36).arg(cy + std::sin(ang) * bh * 0.34)
+                       .arg(bw * 0.15).arg(bh * 0.18).arg(strokeW);
         }
-        cloud.addEllipse(QPointF(cx, cy), bw * 0.36, bh * 0.34);
-        p.drawPath(cloud.simplified());
-        p.drawEllipse(QPointF(cx - bw * 0.22, cy + bh * 0.62), bw * 0.05, bw * 0.05);
-        p.drawEllipse(QPointF(cx - bw * 0.30, cy + bh * 0.78), bw * 0.03, bw * 0.03);
+        svg += QStringLiteral("<ellipse cx=\"%1\" cy=\"%2\" rx=\"%3\" ry=\"%4\" fill=\"#ffffff\" stroke=\"none\"/>")
+                   .arg(cx).arg(cy).arg(bw * 0.38).arg(bh * 0.36);
+        svg += QStringLiteral("<circle cx=\"%1\" cy=\"%2\" r=\"%3\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%4\"/>")
+                   .arg(cx - bw * 0.22).arg(cy + bh * 0.62).arg(bw * 0.05).arg(strokeW);
+        svg += QStringLiteral("<circle cx=\"%1\" cy=\"%2\" r=\"%3\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%4\"/>")
+                   .arg(cx - bw * 0.30).arg(cy + bh * 0.78).arg(bw * 0.03).arg(strokeW);
     } else if (bubbleType == 2) {
-        // Shout / Explosion burst
-        QPolygonF poly;
+        // Shout / explosion polygon
+        QString pts;
         const int spikes = 20;
         for (int i = 0; i < spikes * 2; ++i) {
             const double ang = (M_PI * i) / spikes;
-            const double radX = (i % 2 == 0) ? (bw * 0.56) : (bw * 0.38);
-            const double radY = (i % 2 == 0) ? (bh * 0.56) : (bh * 0.38);
-            poly << QPointF(cx + std::cos(ang) * radX, cy + std::sin(ang) * radY);
+            const double rx = (i % 2 == 0) ? (bw * 0.56) : (bw * 0.38);
+            const double ry = (i % 2 == 0) ? (bh * 0.56) : (bh * 0.38);
+            pts += QStringLiteral("%1,%2 ").arg(cx + std::cos(ang) * rx).arg(cy + std::sin(ang) * ry);
         }
-        p.drawPolygon(poly);
+        svg += QStringLiteral("<polygon points=\"%1\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%2\"/>")
+                   .arg(pts.trimmed()).arg(strokeW);
     } else {
-        // Narration box
-        p.drawRect(QRectF(cx - bw / 2.0, cy - bh / 2.0, bw, bh));
+        svg += QStringLiteral("<rect x=\"%1\" y=\"%2\" width=\"%3\" height=\"%4\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%5\"/>")
+                   .arg(cx - bw / 2.0).arg(cy - bh / 2.0).arg(bw).arg(bh).arg(strokeW);
     }
-    p.end();
+    svg += QStringLiteral("</svg>");
 
+    if (addSvgAsVectorLayer(vm, svg, QStringLiteral("Bocadillo Vector"))) {
+        return;
+    }
+
+    QImage canvas(W, H, QImage::Format_ARGB32);
+    canvas.fill(Qt::transparent);
+    QPainter p(&canvas);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(QPen(Qt::black, strokeW, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::white);
+    p.drawEllipse(QRectF(cx - bw / 2.0, cy - bh / 2.0, bw, bh));
+    p.end();
     addQImageAsNewLayer(vm, canvas, QStringLiteral("Bocadillo"));
 }
 
