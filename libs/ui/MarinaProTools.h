@@ -11,12 +11,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <queue>
 #include <vector>
 
 #include <QAction>
 #include <QCheckBox>
 #include <QColor>
+#include <QColorDialog>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDialog>
 #include <QDir>
 #include <QFileDialog>
@@ -32,11 +35,13 @@
 #include <QPainter>
 #include <QPen>
 #include <QPointF>
+#include <QProcess>
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QTableWidget>
+#include <QTemporaryDir>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -177,6 +182,39 @@ public:
     }
 
     const QImage &warpedImage() const { return m_warped; }
+
+    QImage warpArbitraryImage(const QImage &srcImg) const
+    {
+        if (m_pins.empty() || srcImg.isNull()) return srcImg;
+        QImage s = srcImg.convertToFormat(QImage::Format_ARGB32);
+        const int W = s.width(), H = s.height();
+        const double sxScale = static_cast<double>(W) / std::max(1, m_orig.width());
+        const double syScale = static_cast<double>(H) / std::max(1, m_orig.height());
+        QImage out(W, H, QImage::Format_ARGB32);
+        out.fill(Qt::transparent);
+
+        for (int y = 0; y < H; ++y) {
+            QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
+            for (int x = 0; x < W; ++x) {
+                double wSum = 0.0, dxSum = 0.0, dySum = 0.0;
+                for (const auto &pin : m_pins) {
+                    const double cx = pin.curr.x() * sxScale, cy = pin.curr.y() * syScale;
+                    const double rx = pin.rest.x() * sxScale, ry = pin.rest.y() * syScale;
+                    const double dist2 = (x - cx) * (x - cx) + (y - cy) * (y - cy) + 250.0 * sxScale * syScale;
+                    const double w = 1.0 / dist2;
+                    wSum += w;
+                    dxSum += w * (rx - cx);
+                    dySum += w * (ry - cy);
+                }
+                const int sx = static_cast<int>(std::round(x + dxSum / wSum));
+                const int sy = static_cast<int>(std::round(y + dySum / wSum));
+                if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
+                    dst[x] = s.pixel(sx, sy);
+                }
+            }
+        }
+        return out;
+    }
 
     void resetPins()
     {
@@ -339,15 +377,43 @@ inline void openPuppetWarpDialog(KisMainWindow *win, KisViewManager *vm)
 
     auto *btns = new QHBoxLayout();
     auto *bReset = new QPushButton(QStringLiteral("Reiniciar pines"), &dlg);
+    auto *chkMulti = new QCheckBox(QStringLiteral("Licuar Multicapa (todas las capas visibles)"), &dlg);
     auto *bApply = new QPushButton(QStringLiteral("Aplicar al lienzo"), &dlg);
     bApply->setStyleSheet(QStringLiteral("background-color: #3a608a; color: #fff; font-weight: 600;"));
     btns->addWidget(bReset);
+    btns->addWidget(chkMulti);
     btns->addStretch(1);
     btns->addWidget(bApply);
     lay->addLayout(btns);
 
     QObject::connect(bReset, &QPushButton::clicked, &dlg, [warpWidget]() { warpWidget->resetPins(); });
     QObject::connect(bApply, &QPushButton::clicked, &dlg, [&]() {
+        if (chkMulti->isChecked()) {
+            // Apply the exact same deformation field to ALL visible paint layers
+            std::function<void(KisNodeSP)> warpRec = [&](KisNodeSP node) {
+                if (!node || !node->visible()) return;
+                if (auto *pl = dynamic_cast<KisPaintLayer *>(node.data())) {
+                    if (pl->paintDevice()) {
+                        QImage lCrop = pl->paintDevice()->convertToQImage(nullptr, bounds.x(), bounds.y(), bounds.width(), bounds.height());
+                        QImage warpedLayer = warpWidget->warpArbitraryImage(lCrop);
+                        QImage full = pl->paintDevice()->convertToQImage(nullptr, 0, 0, img->width(), img->height()).convertToFormat(QImage::Format_ARGB32);
+                        QPainter p(&full);
+                        p.setCompositionMode(QPainter::CompositionMode_Source);
+                        p.fillRect(bounds, Qt::transparent);
+                        p.drawImage(bounds.topLeft(), warpedLayer);
+                        p.end();
+                        pl->paintDevice()->convertFromQImage(full, nullptr);
+                    }
+                }
+                for (KisNodeSP child = node->firstChild(); child; child = child->nextSibling()) {
+                    warpRec(child);
+                }
+            };
+            warpRec(img->root());
+            img->refreshGraphAsync();
+            dlg.accept();
+            return;
+        }
         QImage finalCrop = warpWidget->warpedImage();
         if (downscaled) {
             finalCrop = finalCrop.scaled(bounds.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
@@ -491,6 +557,311 @@ inline void openMultipageManagerDialog(KisMainWindow *win)
     };
     QObject::connect(bOpen, &QPushButton::clicked, &dlg, openSelected);
     QObject::connect(pageList, &QListWidget::itemDoubleClicked, &dlg, openSelected);
+
+    dlg.exec();
+}
+
+// ============================================================================
+// 5. Visual 2D Camera Animator (Zoom & Pan framing -> MP4 via bundled FFmpeg)
+// ============================================================================
+class Camera2DPreview : public QWidget
+{
+public:
+    explicit Camera2DPreview(const QImage &canvasImg, QWidget *parent = nullptr)
+        : QWidget(parent)
+        , m_img(canvasImg)
+    {
+        setMinimumSize(560, 320);
+    }
+
+    double startZoom = 1.0, endZoom = 1.6;
+    double startPanX = 0.0, startPanY = 0.0;
+    double endPanX = 0.0,   endPanY = 0.0;
+
+    QRectF computeCamRect(const QRectF &bounds, double zoom, double panX, double panY) const
+    {
+        const double rw = bounds.width() / std::max(1.0, zoom);
+        const double rh = bounds.height() / std::max(1.0, zoom);
+        const double cx = bounds.center().x() + panX * (bounds.width() - rw) * 0.5;
+        const double cy = bounds.center().y() + panY * (bounds.height() - rh) * 0.5;
+        return QRectF(cx - rw * 0.5, cy - rh * 0.5, rw, rh);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.fillRect(rect(), QColor(24, 24, 28));
+        if (m_img.isNull()) return;
+        const double s = std::min(static_cast<double>(width() - 20) / m_img.width(),
+                                  static_cast<double>(height() - 20) / m_img.height());
+        const int dw = static_cast<int>(m_img.width() * s);
+        const int dh = static_cast<int>(m_img.height() * s);
+        const QRectF r((width() - dw) * 0.5, (height() - dh) * 0.5, dw, dh);
+        p.drawImage(r, m_img);
+
+        const QRectF rStart = computeCamRect(r, startZoom, startPanX, startPanY);
+        const QRectF rEnd   = computeCamRect(r, endZoom, endPanX, endPanY);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(QColor(72, 210, 120), 2));
+        p.drawRect(rStart);
+        p.setPen(QPen(QColor(74, 158, 240), 2, Qt::DashLine));
+        p.drawRect(rEnd);
+        p.setPen(QPen(QColor(245, 195, 70), 1.5));
+        p.drawLine(rStart.center(), rEnd.center());
+    }
+
+private:
+    QImage m_img;
+};
+
+inline void open2DCameraDialog(KisMainWindow *win, KisViewManager *vm)
+{
+    if (!vm || !vm->image()) return;
+    KisImageSP img = vm->image();
+    QImage full = img->projection()->convertToQImage(nullptr, 0, 0, img->width(), img->height()).convertToFormat(QImage::Format_ARGB32);
+
+    QDialog dlg(win);
+    dlg.setWindowTitle(QStringLiteral("Cámara 2D Visual (Zoom / Paneo Animado) — Marina Studio"));
+    dlg.resize(680, 560);
+
+    auto *lay = new QVBoxLayout(&dlg);
+    lay->addWidget(new QLabel(QStringLiteral("Verde = Encuadre Inicial · Azul = Encuadre Final"), &dlg));
+
+    auto *preview = new Camera2DPreview(full.scaled(640, 360, Qt::KeepAspectRatio, Qt::SmoothTransformation), &dlg);
+    lay->addWidget(preview, 1);
+
+    auto addRow = [&](const QString &lbl, int minV, int maxV, int initV, auto cb) {
+        auto *r = new QHBoxLayout();
+        auto *l = new QLabel(lbl, &dlg); l->setFixedWidth(130);
+        auto *sl = new QSlider(Qt::Horizontal, &dlg); sl->setRange(minV, maxV); sl->setValue(initV);
+        r->addWidget(l); r->addWidget(sl, 1);
+        lay->addLayout(r);
+        QObject::connect(sl, &QSlider::valueChanged, &dlg, cb);
+        return sl;
+    };
+
+    addRow(QStringLiteral("Zoom Inicial (1-3x):"), 100, 300, 100, [preview](int v) { preview->startZoom = v / 100.0; preview->update(); });
+    addRow(QStringLiteral("Zoom Final (1-3x):"),   100, 300, 160, [preview](int v) { preview->endZoom   = v / 100.0; preview->update(); });
+    addRow(QStringLiteral("Paneo Final X:"),      -100, 100,   0, [preview](int v) { preview->endPanX   = v / 100.0; preview->update(); });
+    addRow(QStringLiteral("Paneo Final Y:"),      -100, 100,   0, [preview](int v) { preview->endPanY   = v / 100.0; preview->update(); });
+
+    auto *optRow = new QHBoxLayout();
+    optRow->addWidget(new QLabel(QStringLiteral("Fotogramas:"), &dlg));
+    auto *spinFrames = new QSpinBox(&dlg); spinFrames->setRange(12, 240); spinFrames->setValue(48);
+    optRow->addWidget(spinFrames);
+    auto *chkEase = new QCheckBox(QStringLiteral("Suavizado Ease-In-Out"), &dlg);
+    chkEase->setChecked(true);
+    optRow->addWidget(chkEase);
+    optRow->addStretch(1);
+    auto *bExport = new QPushButton(QStringLiteral("Exportar Clip Cámara 2D (MP4)"), &dlg);
+    bExport->setStyleSheet(QStringLiteral("background-color: #3a608a; color: #fff; font-weight: 600; padding: 6px;"));
+    optRow->addWidget(bExport);
+    lay->addLayout(optRow);
+
+    QObject::connect(bExport, &QPushButton::clicked, &dlg, [&]() {
+        const QString outMp4 = QFileDialog::getSaveFileName(
+            &dlg, QStringLiteral("Guardar video de Cámara 2D"),
+            QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) + QStringLiteral("/MarinaStudio_Camara2D.mp4"),
+            QStringLiteral("Video MP4 (*.mp4)"));
+        if (outMp4.isEmpty()) return;
+
+        QTemporaryDir tmpDir;
+        if (!tmpDir.isValid()) return;
+
+        const int frames = spinFrames->value();
+        const int outW = (full.width() % 2 == 0) ? full.width() : full.width() - 1;
+        const int outH = (full.height() % 2 == 0) ? full.height() : full.height() - 1;
+        const QRectF fullRect(0, 0, full.width(), full.height());
+
+        for (int i = 0; i < frames; ++i) {
+            double t = static_cast<double>(i) / std::max(1, frames - 1);
+            if (chkEase->isChecked()) {
+                t = t * t * (3.0 - 2.0 * t); // smoothstep
+            }
+            const double z  = preview->startZoom + (preview->endZoom - preview->startZoom) * t;
+            const double px = preview->startPanX + (preview->endPanX - preview->startPanX) * t;
+            const double py = preview->startPanY + (preview->endPanY - preview->startPanY) * t;
+            const QRect crop = preview->computeCamRect(fullRect, z, px, py).toRect().intersected(full.rect());
+            QImage frame = full.copy(crop).scaled(outW, outH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            frame.save(tmpDir.path() + QStringLiteral("/f_%1.png").arg(i, 4, 10, QLatin1Char('0')));
+        }
+
+        const QString ffmpeg = QCoreApplication::applicationDirPath() + QStringLiteral("/ffmpeg.exe");
+        QProcess proc;
+        proc.start(ffmpeg, {
+            QStringLiteral("-y"), QStringLiteral("-framerate"), QStringLiteral("24"),
+            QStringLiteral("-i"), tmpDir.path() + QStringLiteral("/f_%04d.png"),
+            QStringLiteral("-c:v"), QStringLiteral("libx264"), QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"),
+            outMp4
+        });
+        proc.waitForFinished(60000);
+        if (QFile::exists(outMp4)) {
+            QMessageBox::information(&dlg, QStringLiteral("Cámara 2D — Marina Studio"),
+                                     QStringLiteral("Video MP4 exportado correctamente:\n") + outMp4);
+            dlg.accept();
+        } else {
+            QMessageBox::warning(&dlg, QStringLiteral("Cámara 2D — Marina Studio"),
+                                 QStringLiteral("No se pudo generar el MP4 con FFmpeg."));
+        }
+    });
+
+    dlg.exec();
+}
+
+// ============================================================================
+// 6. Auto-Colorize (Hint-based Lineart Region Flood-Fill Propagation)
+// ============================================================================
+class AutoColorizeWidget : public QWidget
+{
+public:
+    explicit AutoColorizeWidget(const QImage &lineart, QWidget *parent = nullptr)
+        : QWidget(parent)
+        , m_lineart(lineart.convertToFormat(QImage::Format_ARGB32))
+        , m_colorLayer(m_lineart.size(), QImage::Format_ARGB32)
+    {
+        m_colorLayer.fill(Qt::transparent);
+        setMinimumSize(560, 380);
+    }
+
+    QColor activeColor = QColor(246, 206, 178); // Skin default
+    const QImage &colorResult() const { return m_colorLayer; }
+
+    void clearColors() { m_colorLayer.fill(Qt::transparent); update(); }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.fillRect(rect(), Qt::white);
+        m_fit = computeFit();
+        p.drawImage(m_fit, m_colorLayer);
+        p.drawImage(m_fit, m_lineart);
+    }
+
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        if (e->button() != Qt::LeftButton || !m_fit.contains(e->pos())) return;
+        const int ix = static_cast<int>(((e->pos().x() - m_fit.x()) / static_cast<double>(std::max(1, m_fit.width()))) * m_lineart.width());
+        const int iy = static_cast<int>(((e->pos().y() - m_fit.y()) / static_cast<double>(std::max(1, m_fit.height()))) * m_lineart.height());
+        floodFillRegion(ix, iy, activeColor.rgba());
+        update();
+    }
+
+private:
+    QRect computeFit() const
+    {
+        const double s = std::min(static_cast<double>(width() - 12) / std::max(1, m_lineart.width()),
+                                  static_cast<double>(height() - 12) / std::max(1, m_lineart.height()));
+        const int dw = static_cast<int>(m_lineart.width() * s);
+        const int dh = static_cast<int>(m_lineart.height() * s);
+        return QRect((width() - dw) / 2, (height() - dh) / 2, dw, dh);
+    }
+
+    bool isLineBarrier(int x, int y) const
+    {
+        const QRgb px = m_lineart.pixel(x, y);
+        if (qAlpha(px) < 40) return false;
+        const int lum = (qRed(px) * 30 + qGreen(px) * 59 + qBlue(px) * 11) / 100;
+        return lum < 140;
+    }
+
+    void floodFillRegion(int sx, int sy, QRgb fillRgb)
+    {
+        const int W = m_lineart.width(), H = m_lineart.height();
+        if (sx < 0 || sx >= W || sy < 0 || sy >= H || isLineBarrier(sx, sy)) return;
+
+        std::vector<uint8_t> visited(static_cast<size_t>(W) * H, 0);
+        std::queue<QPoint> q;
+        q.push(QPoint(sx, sy));
+        visited[static_cast<size_t>(sy) * W + sx] = 1;
+
+        while (!q.empty()) {
+            const QPoint pt = q.front();
+            q.pop();
+            m_colorLayer.setPixel(pt.x(), pt.y(), fillRgb);
+            const int dx[4] = {1, -1, 0, 0};
+            const int dy[4] = {0, 0, 1, -1};
+            for (int k = 0; k < 4; ++k) {
+                const int nx = pt.x() + dx[k], ny = pt.y() + dy[k];
+                if (nx >= 0 && nx < W && ny >= 0 && ny < H) {
+                    const size_t idx = static_cast<size_t>(ny) * W + nx;
+                    if (!visited[idx] && !isLineBarrier(nx, ny)) {
+                        visited[idx] = 1;
+                        q.push(QPoint(nx, ny));
+                    }
+                }
+            }
+        }
+    }
+
+    QImage m_lineart;
+    QImage m_colorLayer;
+    QRect m_fit;
+};
+
+inline void openAutoColorizeDialog(KisMainWindow *win, KisViewManager *vm)
+{
+    if (!vm || !vm->image() || !vm->activeNode() || !vm->activeNode()->paintDevice()) {
+        QMessageBox::information(win, QStringLiteral("Coloreado Automático — Marina Studio"),
+                                 QStringLiteral("Selecciona primero tu capa de Lineart."));
+        return;
+    }
+    KisImageSP img = vm->image();
+    QImage line = vm->activeNode()->paintDevice()->convertToQImage(nullptr, 0, 0, img->width(), img->height());
+    const int maxDim = 760;
+    const bool scaled = (line.width() > maxDim || line.height() > maxDim);
+    QImage work = scaled ? line.scaled(maxDim, maxDim, Qt::KeepAspectRatio, Qt::SmoothTransformation) : line;
+
+    QDialog dlg(win);
+    dlg.setWindowTitle(QStringLiteral("Coloreado Automático (Auto-Colorize) — Marina Studio"));
+    dlg.resize(740, 560);
+
+    auto *lay = new QVBoxLayout(&dlg);
+    auto *bar = new QHBoxLayout();
+    auto *widget = new AutoColorizeWidget(work, &dlg);
+
+    const QList<QPair<QString, QColor>> swatches = {
+        {QStringLiteral("Piel"),   QColor(246, 206, 178)},
+        {QStringLiteral("Pelo"),   QColor(72, 54, 82)},
+        {QStringLiteral("Ojos"),   QColor(68, 146, 224)},
+        {QStringLiteral("Ropa 1"), QColor(208, 72, 86)},
+        {QStringLiteral("Ropa 2"), QColor(58, 74, 108)},
+        {QStringLiteral("Fondo"),  QColor(186, 214, 240)},
+    };
+    for (const auto &sw : swatches) {
+        auto *b = new QPushButton(sw.first, &dlg);
+        b->setStyleSheet(QStringLiteral("background-color: %1; color: #111; font-weight: 600;").arg(sw.second.name()));
+        QObject::connect(b, &QPushButton::clicked, &dlg, [widget, col = sw.second]() { widget->activeColor = col; });
+        bar->addWidget(b);
+    }
+    auto *bCustom = new QPushButton(QStringLiteral("Otro color..."), &dlg);
+    QObject::connect(bCustom, &QPushButton::clicked, &dlg, [&dlg, widget]() {
+        const QColor c = QColorDialog::getColor(widget->activeColor, &dlg);
+        if (c.isValid()) widget->activeColor = c;
+    });
+    bar->addWidget(bCustom);
+    bar->addStretch(1);
+    auto *bClear = new QPushButton(QStringLiteral("Limpiar"), &dlg);
+    auto *bApply = new QPushButton(QStringLiteral("Crear Capa de Color Base"), &dlg);
+    bApply->setStyleSheet(QStringLiteral("background-color: #3a608a; color: #fff; font-weight: 600;"));
+    bar->addWidget(bClear);
+    bar->addWidget(bApply);
+    lay->addLayout(bar);
+    lay->addWidget(widget, 1);
+
+    QObject::connect(bClear, &QPushButton::clicked, &dlg, [widget]() { widget->clearColors(); });
+    QObject::connect(bApply, &QPushButton::clicked, &dlg, [&]() {
+        QImage res = widget->colorResult();
+        if (scaled) res = res.scaled(img->width(), img->height(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        KisPaintLayerSP colLayer = new KisPaintLayer(img, QStringLiteral("Color Base (Auto)"), OPACITY_OPAQUE_U8);
+        colLayer->paintDevice()->convertFromQImage(res, nullptr);
+        KisNodeSP active = vm->activeNode();
+        KisNodeSP parent = active->parent() ? active->parent() : KisNodeSP(img->root());
+        img->addNode(colLayer, parent, active->prevSibling());
+        img->refreshGraphAsync();
+        dlg.accept();
+    });
 
     dlg.exec();
 }

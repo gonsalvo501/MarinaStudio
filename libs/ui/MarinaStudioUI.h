@@ -1231,12 +1231,18 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     QObject::connect(proMenu->addAction(QStringLiteral("Sombreado Automático (Shading Assist)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaProTools::openShadingAssistDialog(win, viewManager);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Deformación de Marioneta (Puppet Warp)")), &QAction::triggered, win, [win, viewManager]() {
+    QObject::connect(proMenu->addAction(QStringLiteral("Coloreado Automático (Auto-Colorize)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaProTools::openAutoColorizeDialog(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Deformación de Marioneta / Licuar Multicapa")), &QAction::triggered, win, [win, viewManager]() {
         MarinaProTools::openPuppetWarpDialog(win, viewManager);
     });
     proMenu->addSeparator();
     QObject::connect(proMenu->addAction(QStringLiteral("Gestor Multipágina Cómic / Manga EX")), &QAction::triggered, win, [win]() {
         MarinaProTools::openMultipageManagerDialog(win);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Cámara 2D Visual (Zoom / Paneo MP4)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaProTools::open2DCameraDialog(win, viewManager);
     });
     QObject::connect(proMenu->addAction(QStringLiteral("Hoja de Exposición (Xsheet) y Exportar MP4/GIF")), &QAction::triggered, win, [win, viewManager]() {
         MarinaProTools::openAnimationProDialog(win, viewManager);
