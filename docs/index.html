@@ -719,6 +719,14 @@
   }
 
   input.addEventListener('input', () => runSearch(input.value));
+
+  // Support deep-link ?q=... from Marina Studio in-app search bar
+  const params = new URLSearchParams(window.location.search);
+  const initialQ = params.get('q');
+  if (initialQ) {
+    input.value = initialQ;
+    runSearch(initialQ);
+  }
 })();
 </script>
 </body>

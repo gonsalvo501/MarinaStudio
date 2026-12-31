@@ -18,6 +18,7 @@
 #include <QApplication>
 #include <QColor>
 #include <QComboBox>
+#include <QCompleter>
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDialog>
@@ -32,6 +33,7 @@
 #include <QIcon>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMouseEvent>
@@ -49,6 +51,7 @@
 #include <QTimer>
 #include <QToolBar>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -1262,6 +1265,44 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
         QDesktopServices::openUrl(QUrl(QStringLiteral("https://gonsalvo501.github.io/MarinaStudio/")));
     });
     bar->addAction(guideBtn);
+
+    // In-app search bar for Marina Studio Guide & features
+    auto *searchEdit = new QLineEdit(bar);
+    searchEdit->setObjectName(QStringLiteral("MarinaGuideSearchBox"));
+    searchEdit->setPlaceholderText(QStringLiteral("Buscar en Guía..."));
+    searchEdit->setFixedWidth(155);
+    searchEdit->setClearButtonEnabled(true);
+    const QStringList suggestions = {
+        QStringLiteral("Atajos"), QStringLiteral("Tableta"), QStringLiteral("Importar .sut"),
+        QStringLiteral("Estudio 3D"), QStringLiteral("Lineart LT"), QStringLiteral("Vector Lineart"),
+        QStringLiteral("Borrador por Intersecciones"), QStringLiteral("Viñetas"), QStringLiteral("Tramas"),
+        QStringLiteral("Bocadillos"), QStringLiteral("Líneas de enfoque"), QStringLiteral("Multipágina"),
+        QStringLiteral("Clipping Mask"), QStringLiteral("Efecto de Borde"), QStringLiteral("Boceto Azul"),
+        QStringLiteral("Sombreado Automático"), QStringLiteral("Puppet Warp"), QStringLiteral("Animación 2D"),
+        QStringLiteral("Xsheet"), QStringLiteral("FFmpeg MP4 GIF"), QStringLiteral("Intermediate Color"),
+        QStringLiteral("Selection Launcher"), QStringLiteral("Migrar CSP"), QStringLiteral("Modos de fusión")
+    };
+    auto *completer = new QCompleter(suggestions, searchEdit);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchContains);
+    searchEdit->setCompleter(completer);
+
+    auto openGuideQuery = [searchEdit]() {
+        const QString q = searchEdit->text().trimmed();
+        QUrl url(QStringLiteral("https://gonsalvo501.github.io/MarinaStudio/"));
+        if (!q.isEmpty()) {
+            QUrlQuery query;
+            query.addQueryItem(QStringLiteral("q"), q);
+            url.setQuery(query);
+        }
+        QDesktopServices::openUrl(url);
+    };
+    QObject::connect(searchEdit, &QLineEdit::returnPressed, win, openGuideQuery);
+    QObject::connect(completer, QOverload<const QString &>::of(&QCompleter::activated), win, [searchEdit, openGuideQuery](const QString &text) {
+        searchEdit->setText(text);
+        openGuideQuery();
+    });
+    bar->addWidget(searchEdit);
 
     // Re-apply CSP layout
     auto *layoutBtn = new QAction(QStringLiteral("Layout CSP"), bar);
