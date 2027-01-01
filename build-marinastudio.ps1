@@ -59,6 +59,8 @@ Write-Host "Ejecutable: $InstallDir\bin\MarinaStudio.exe"
 # Actualizar accesos directos (Escritorio, Menú Inicio y barra de tareas si ya está anclado)
 $exePath = "$InstallDir\bin\MarinaStudio.exe"
 $icoPath = "$InstallDir\bin\marinastudio.ico"
+$m3dSrc  = "$PSScriptRoot\tools\mannequin_cc0.m3d"
+if (Test-Path $m3dSrc) { Copy-Item $m3dSrc "$InstallDir\bin\mannequin_cc0.m3d" -Force }
 $ws = New-Object -ComObject WScript.Shell
 $desktopLnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Marina Studio.lnk"
 $startMenuLnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Marina Studio.lnk"

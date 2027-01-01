@@ -50,4 +50,6 @@ _packaging
 
 # Marina Studio local build deps
 krita-deps-management/
+tools/mh_cc0/
+tools/inspect_mh.py
 
