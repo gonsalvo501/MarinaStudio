@@ -66,6 +66,7 @@
 #include <kactioncollection.h>
 
 #include "Marina3DStudio.h"
+#include "MarinaSubViewAndActions.h"
 #include "MarinaComicAndLayerPro.h"
 #include "MarinaProTools.h"
 #include "MarinaSutImporter.h"
@@ -883,6 +884,8 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     QDockWidget *dQuickAccess  = createQuickAccessDocker(win, viewManager);
     QDockWidget *dComicStudio  = MarinaComicStudio::createComicStudioDocker(win, viewManager);
     QDockWidget *d3DStudio     = Marina3DStudio::create3DStudioDocker(win, viewManager);
+    QDockWidget *dSubView      = MarinaSubViewActions::createSubViewDocker(win, viewManager);
+    QDockWidget *dAutoActions  = MarinaSubViewActions::createAutoActionsDocker(win, viewManager);
 
     QDockWidget *dPalette    = findDocker(win, {QStringLiteral("PaletteDocker")});
     QDockWidget *dToolOpts   = findDocker(win, {QStringLiteral("sharedtooldocker")});
@@ -899,9 +902,9 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
 
     QSet<QDockWidget *> keep = {
         dPalette, dToolSliders, dBrushSize,
-        dToolOpts, dArrange, dQuickAccess, dComicStudio, d3DStudio,
+        dToolOpts, dArrange, dQuickAccess, dComicStudio, d3DStudio, dAutoActions,
         dToolBox, dPresets,
-        dColorWheel, dIntermediate, dOverview, dLayers
+        dColorWheel, dIntermediate, dOverview, dSubView, dLayers
     };
     if (showAnimation) {
         keep.insert(dTimeline);
@@ -934,6 +937,7 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     QDockWidget *l2Bot = place(dQuickAccess, Qt::LeftDockWidgetArea);
     if (dComicStudio) { place(dComicStudio, Qt::LeftDockWidgetArea); }
     if (d3DStudio)    { place(d3DStudio, Qt::LeftDockWidgetArea); }
+    if (dAutoActions) { place(dAutoActions, Qt::LeftDockWidgetArea); }
     if (dArrange)     { place(dArrange, Qt::LeftDockWidgetArea); }
 
     QDockWidget *l1Anchor = l1Top ? l1Top : (l1Mid ? l1Mid : l1Bot);
@@ -956,6 +960,9 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     if (l2Bot && d3DStudio) {
         win->tabifyDockWidget(l2Bot, d3DStudio);
     }
+    if (l2Bot && dAutoActions) {
+        win->tabifyDockWidget(l2Bot, dAutoActions);
+    }
     if (l2Bot && dArrange) {
         win->tabifyDockWidget(l2Bot, dArrange);
     }
@@ -973,6 +980,9 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     if (dOverview) {
         place(dOverview, Qt::RightDockWidgetArea);
     }
+    if (dSubView) {
+        place(dSubView, Qt::RightDockWidgetArea);
+    }
     QDockWidget *r2Bot = place(dLayers, Qt::RightDockWidgetArea);
 
     QDockWidget *r1Anchor = r1Top ? r1Top : r1Bot;
@@ -988,6 +998,11 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     }
     if (dIntermediate && dOverview) {
         win->tabifyDockWidget(dIntermediate, dOverview);
+    }
+    if (dIntermediate && dSubView) {
+        win->tabifyDockWidget(dIntermediate, dSubView);
+    }
+    if (dIntermediate) {
         dIntermediate->raise();
     }
     if ((r2Mid || r2Top) && r2Bot) {
