@@ -37,6 +37,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QStandardPaths>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -238,36 +239,40 @@ inline QVector<QColor> extractDominantPalette(const QImage &img, int maxColors =
 
 inline QDockWidget *createSubViewDocker(KisMainWindow *win, KisViewManager *viewManager)
 {
-    auto *dock = new QDockWidget(QStringLiteral("Sub View (Referencias)"), win);
+    if (auto *existing = win->findChild<QDockWidget *>(QStringLiteral("MarinaSubViewDocker"))) {
+        return existing;
+    }
+    auto *dock = new QDockWidget(QStringLiteral("Ref"), win);
     dock->setObjectName(QStringLiteral("MarinaSubViewDocker"));
     dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
 
-    auto *root = new QWidget(dock);
+    auto *scroll = new QScrollArea(dock);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *root = new QWidget(scroll);
     auto *lay = new QVBoxLayout(root);
-    lay->setContentsMargins(4, 4, 4, 4);
-    lay->setSpacing(4);
+    lay->setContentsMargins(3, 3, 3, 3);
+    lay->setSpacing(3);
 
-    // Top control bar
-    auto *bar = new QHBoxLayout();
-    bar->setSpacing(2);
+    // Compact 2-row control bar so it fits cleanly in 180px width
+    auto *bar1 = new QHBoxLayout();
+    bar1->setSpacing(2);
     auto *btnAdd   = new QPushButton(QStringLiteral("+"), root); btnAdd->setFixedWidth(26); btnAdd->setToolTip(QStringLiteral("Cargar imágenes de referencia"));
     auto *btnPrev  = new QPushButton(QStringLiteral("◀"), root); btnPrev->setFixedWidth(24); btnPrev->setToolTip(QStringLiteral("Imagen anterior"));
     auto *btnNext  = new QPushButton(QStringLiteral("▶"), root); btnNext->setFixedWidth(24); btnNext->setToolTip(QStringLiteral("Imagen siguiente"));
+    auto *lblIdx   = new QLabel(QStringLiteral("0/0"), root);
+    lblIdx->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    bar1->addWidget(btnAdd); bar1->addWidget(btnPrev); bar1->addWidget(btnNext); bar1->addWidget(lblIdx, 1);
+    lay->addLayout(bar1);
+
+    auto *bar2 = new QHBoxLayout();
+    bar2->setSpacing(2);
     auto *btnFlip  = new QPushButton(QStringLiteral("⇄"), root); btnFlip->setFixedWidth(26); btnFlip->setToolTip(QStringLiteral("Voltear horizontal"));
     auto *btnRot   = new QPushButton(QStringLiteral("↻"), root); btnRot->setFixedWidth(26); btnRot->setToolTip(QStringLiteral("Rotar 90°"));
     auto *btnFit   = new QPushButton(QStringLiteral("1:1"), root); btnFit->setFixedWidth(28); btnFit->setToolTip(QStringLiteral("Ajustar vista"));
     auto *btnPal   = new QPushButton(QStringLiteral("Paleta"), root); btnPal->setToolTip(QStringLiteral("Extraer 12 colores dominantes"));
-    auto *lblIdx   = new QLabel(QStringLiteral("0/0"), root);
-    lblIdx->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    bar->addWidget(btnAdd);
-    bar->addWidget(btnPrev);
-    bar->addWidget(btnNext);
-    bar->addWidget(btnFlip);
-    bar->addWidget(btnRot);
-    bar->addWidget(btnFit);
-    bar->addWidget(btnPal);
-    bar->addWidget(lblIdx, 1);
-    lay->addLayout(bar);
+    bar2->addWidget(btnFlip); bar2->addWidget(btnRot); bar2->addWidget(btnFit); bar2->addWidget(btnPal, 1);
+    lay->addLayout(bar2);
 
     auto *canvas = new SubViewCanvas(root);
     lay->addWidget(canvas, 1);
@@ -354,7 +359,8 @@ inline QDockWidget *createSubViewDocker(KisMainWindow *win, KisViewManager *view
         }
     });
 
-    dock->setWidget(root);
+    scroll->setWidget(root);
+    dock->setWidget(scroll);
     return dock;
 }
 
@@ -529,20 +535,27 @@ inline void runBuiltinAutoAction(const QString &id, KisMainWindow *win, KisViewM
 
 inline QDockWidget *createAutoActionsDocker(KisMainWindow *win, KisViewManager *viewManager)
 {
-    auto *dock = new QDockWidget(QStringLiteral("Auto-Acciones (Macros)"), win);
+    if (auto *existing = win->findChild<QDockWidget *>(QStringLiteral("MarinaAutoActionsDocker"))) {
+        return existing;
+    }
+    auto *dock = new QDockWidget(QStringLiteral("Macros"), win);
     dock->setObjectName(QStringLiteral("MarinaAutoActionsDocker"));
     dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
 
-    auto *root = new QWidget(dock);
+    auto *scroll = new QScrollArea(dock);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *root = new QWidget(scroll);
     auto *lay = new QVBoxLayout(root);
-    lay->setContentsMargins(4, 4, 4, 4);
-    lay->setSpacing(4);
+    lay->setContentsMargins(3, 3, 3, 3);
+    lay->setSpacing(3);
 
     auto *topRow = new QHBoxLayout();
+    topRow->setSpacing(2);
     auto *btnRun = new QPushButton(QStringLiteral("▶ Ejecutar"), root);
-    auto *btnNew = new QPushButton(QStringLiteral("+ Nueva Macro"), root);
+    auto *btnNew = new QPushButton(QStringLiteral("+ Macro"), root);
     auto *btnDel = new QPushButton(QStringLiteral("✕"), root);
-    btnDel->setFixedWidth(26);
+    btnDel->setFixedWidth(24);
     topRow->addWidget(btnRun, 1);
     topRow->addWidget(btnNew, 1);
     topRow->addWidget(btnDel);
@@ -657,7 +670,8 @@ inline QDockWidget *createAutoActionsDocker(KisMainWindow *win, KisViewManager *
         refreshList();
     });
 
-    dock->setWidget(root);
+    scroll->setWidget(root);
+    dock->setWidget(scroll);
     return dock;
 }
 

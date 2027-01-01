@@ -37,6 +37,7 @@
 #include <QPen>
 #include <QPixmap>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QVBoxLayout>
@@ -246,48 +247,60 @@ inline void showDoublePageSpreadPreview(QWidget *parent, const StoryProject &pro
 
 inline QDockWidget *createStoryEditorDocker(KisMainWindow *win, KisViewManager *viewManager)
 {
-    auto *dock = new QDockWidget(QStringLiteral("Cómic Multipágina (Story)"), win);
+    if (auto *existing = win->findChild<QDockWidget *>(QStringLiteral("MarinaStoryEditorDocker"))) {
+        return existing;
+    }
+    auto *dock = new QDockWidget(QStringLiteral("Story"), win);
     dock->setObjectName(QStringLiteral("MarinaStoryEditorDocker"));
     dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
 
-    auto *root = new QWidget(dock);
+    auto *scroll = new QScrollArea(dock);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *root = new QWidget(scroll);
     auto *lay = new QVBoxLayout(root);
-    lay->setContentsMargins(4, 4, 4, 4);
-    lay->setSpacing(4);
+    lay->setContentsMargins(3, 3, 3, 3);
+    lay->setSpacing(3);
 
     auto *rowTop = new QHBoxLayout();
-    auto *btnNew  = new QPushButton(QStringLiteral("Nuevo Cap."), root);
-    auto *btnOpen = new QPushButton(QStringLiteral("Abrir"), root);
-    auto *btnSpread = new QPushButton(QStringLiteral("Doble Pág."), root);
+    rowTop->setSpacing(2);
+    auto *btnNew    = new QPushButton(QStringLiteral("Nuevo"), root);
+    auto *btnOpen   = new QPushButton(QStringLiteral("Abrir"), root);
+    auto *btnSpread = new QPushButton(QStringLiteral("Spread"), root);
+    btnSpread->setToolTip(QStringLiteral("Vista Doble Página (Manga Der→Izq o Izq→Der)"));
     rowTop->addWidget(btnNew); rowTop->addWidget(btnOpen); rowTop->addWidget(btnSpread);
     lay->addLayout(rowTop);
 
-    auto *lblChap = new QLabel(QStringLiteral("Sin capítulo cargado — crea o abre uno"), root);
+    auto *lblChap = new QLabel(QStringLiteral("Sin capítulo — crea o abre uno"), root);
+    lblChap->setWordWrap(true);
     lblChap->setStyleSheet(QStringLiteral("font-weight:600; color:#9ec5fe;"));
     lay->addWidget(lblChap);
 
     auto *grid = new QListWidget(root);
+    grid->setMinimumHeight(110);
     grid->setViewMode(QListView::IconMode);
-    grid->setIconSize(QSize(78, 108));
-    grid->setGridSize(QSize(92, 132));
+    grid->setIconSize(QSize(64, 90));
+    grid->setGridSize(QSize(78, 112));
     grid->setResizeMode(QListView::Adjust);
     grid->setMovement(QListView::Static);
     lay->addWidget(grid, 1);
 
     auto *rowPg = new QHBoxLayout();
-    auto *btnAddPg  = new QPushButton(QStringLiteral("+ Pág"), root);
-    auto *btnSavePg = new QPushButton(QStringLiteral("Guardar Lienzo"), root);
+    rowPg->setSpacing(2);
+    auto *btnAddPg  = new QPushButton(QStringLiteral("+Pág"), root);
+    auto *btnSavePg = new QPushButton(QStringLiteral("Guardar"), root);
     btnSavePg->setToolTip(QStringLiteral("Guarda el lienzo actual en la página seleccionada"));
-    auto *btnUp     = new QPushButton(QStringLiteral("◀"), root); btnUp->setFixedWidth(26);
-    auto *btnDown   = new QPushButton(QStringLiteral("▶"), root); btnDown->setFixedWidth(26);
-    auto *btnDelPg  = new QPushButton(QStringLiteral("✕"), root); btnDelPg->setFixedWidth(26);
+    auto *btnUp     = new QPushButton(QStringLiteral("◀"), root); btnUp->setFixedWidth(24);
+    auto *btnDown   = new QPushButton(QStringLiteral("▶"), root); btnDown->setFixedWidth(24);
+    auto *btnDelPg  = new QPushButton(QStringLiteral("✕"), root); btnDelPg->setFixedWidth(24);
     rowPg->addWidget(btnAddPg); rowPg->addWidget(btnSavePg, 1);
     rowPg->addWidget(btnUp); rowPg->addWidget(btnDown); rowPg->addWidget(btnDelPg);
     lay->addLayout(rowPg);
 
     auto *rowExp = new QHBoxLayout();
-    auto *btnPdf = new QPushButton(QStringLiteral("Exportar PDF Imprenta"), root);
-    auto *btnWeb = new QPushButton(QStringLiteral("Exportar Webtoon"), root);
+    rowExp->setSpacing(2);
+    auto *btnPdf = new QPushButton(QStringLiteral("PDF Imprenta"), root);
+    auto *btnWeb = new QPushButton(QStringLiteral("Webtoon"), root);
     rowExp->addWidget(btnPdf, 1);
     rowExp->addWidget(btnWeb, 1);
     lay->addLayout(rowExp);
@@ -439,7 +452,8 @@ inline QDockWidget *createStoryEditorDocker(KisMainWindow *win, KisViewManager *
                                  QStringLiteral("Generados %1 cortes verticales (800×1280 px) en:\n%2").arg(slices).arg(outDir));
     });
 
-    dock->setWidget(root);
+    scroll->setWidget(root);
+    dock->setWidget(scroll);
     return dock;
 }
 

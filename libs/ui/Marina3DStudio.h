@@ -30,6 +30,7 @@
 #include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QImage>
@@ -1228,34 +1229,41 @@ inline void applyBodyPreset(PoseState &p, int presetIdx) {
 
 inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *viewManager)
 {
-    auto *dock = new QDockWidget(QStringLiteral("Estudio 3D + IK + LT"), win);
+    if (auto *existing = win->findChild<QDockWidget *>(QStringLiteral("MarinaStudio3DDocker"))) {
+        return existing;
+    }
+    auto *dock = new QDockWidget(QStringLiteral("3D"), win);
     dock->setObjectName(QStringLiteral("MarinaStudio3DDocker"));
     dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
 
-    auto *root = new QWidget(dock);
+    auto *scroll = new QScrollArea(dock);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *root = new QWidget(scroll);
     auto *mainLay = new QVBoxLayout(root);
-    mainLay->setContentsMargins(4, 4, 4, 4);
-    mainLay->setSpacing(4);
+    mainLay->setContentsMargins(3, 3, 3, 3);
+    mainLay->setSpacing(3);
 
     auto *vp = new Sculpted3DViewport(root);
+    vp->setMinimumSize(130, 145);
     mainLay->addWidget(vp, 1);
 
-    // Quick Action Bar
-    auto *actRow = new QHBoxLayout();
-    actRow->setSpacing(3);
+    // Compact 2x2 Quick Action Grid so buttons never clip or widen the column
+    auto *actGrid = new QGridLayout();
+    actGrid->setSpacing(3);
     auto *btnStamp = new QPushButton(QStringLiteral("Estampar 3D"), root);
     auto *btnLT    = new QPushButton(QStringLiteral("Extraer LT"), root);
     auto *btnPersp = new QPushButton(QStringLiteral("Regla Persp."), root);
     btnPersp->setToolTip(QStringLiteral("Crea reglas de perspectiva reales en el lienzo desde la cámara 3D"));
     auto *btnObj   = new QPushButton(QStringLiteral("OBJ/STL/GLB"), root);
-    actRow->addWidget(btnStamp);
-    actRow->addWidget(btnLT);
-    actRow->addWidget(btnPersp);
-    actRow->addWidget(btnObj);
-    mainLay->addLayout(actRow);
+    actGrid->addWidget(btnStamp, 0, 0);
+    actGrid->addWidget(btnLT,    0, 1);
+    actGrid->addWidget(btnPersp, 1, 0);
+    actGrid->addWidget(btnObj,   1, 1);
+    mainLay->addLayout(actGrid);
 
     auto *tabs = new QTabWidget(root);
-    tabs->setMaximumHeight(255);
+    tabs->setMaximumHeight(225);
 
     auto makeSliderRow = [](QWidget *parent, const QString &label, int lo, int hi, int val) -> std::pair<QHBoxLayout *, QSlider *> {
         auto *row = new QHBoxLayout();
@@ -1390,7 +1398,8 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
 
     tabs->setCurrentIndex(2); // Start on Pose/Dedos
     mainLay->addWidget(tabs);
-    dock->setWidget(root);
+    scroll->setWidget(root);
+    dock->setWidget(scroll);
 
     auto syncAllUI = [vp, cbActor, slPosX, slPosZ, slYawA, slScaleA, cbBodyType, slMuscle, slWeight, slHeight, slHead, cbBone, slRotX, slRotY, slRotZ, cbHandL, cbHandR]() {
         cbActor->blockSignals(true);

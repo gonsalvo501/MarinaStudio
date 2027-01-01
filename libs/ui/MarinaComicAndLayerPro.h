@@ -448,7 +448,7 @@ inline QDockWidget *createComicStudioDocker(KisMainWindow *win, KisViewManager *
         return existing;
     }
 
-    auto *dock = new QDockWidget(QStringLiteral("Cómic / Manga"), win);
+    auto *dock = new QDockWidget(QStringLiteral("Cómic"), win);
     dock->setObjectName(QStringLiteral("MarinaComicDocker"));
 
     auto *scroll = new QScrollArea(dock);

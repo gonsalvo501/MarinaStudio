@@ -30,6 +30,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -194,36 +195,43 @@ protected:
 
 inline QDockWidget *createAssetsHubDocker(KisMainWindow *win, KisViewManager *viewManager)
 {
-    auto *dock = new QDockWidget(QStringLiteral("Marina Assets Hub"), win);
+    if (auto *existing = win->findChild<QDockWidget *>(QStringLiteral("MarinaAssetsHubDocker"))) {
+        return existing;
+    }
+    auto *dock = new QDockWidget(QStringLiteral("Assets"), win);
     dock->setObjectName(QStringLiteral("MarinaAssetsHubDocker"));
     dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
 
-    auto *root = new AssetsDropWidget(dock);
+    auto *scroll = new QScrollArea(dock);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *root = new AssetsDropWidget(scroll);
     auto *lay = new QVBoxLayout(root);
-    lay->setContentsMargins(4, 4, 4, 4);
-    lay->setSpacing(4);
+    lay->setContentsMargins(3, 3, 3, 3);
+    lay->setSpacing(3);
 
-    // Search + Category filter
-    auto *searchRow = new QHBoxLayout();
+    // Compact Search + Category filter
     auto *edSearch = new QLineEdit(root);
-    edSearch->setPlaceholderText(QStringLiteral("Buscar pinceles, tramas, degradados..."));
+    edSearch->setPlaceholderText(QStringLiteral("Buscar pinceles, tramas..."));
+    lay->addWidget(edSearch);
     auto *cbCat = new QComboBox(root);
     cbCat->addItems({QStringLiteral("Todos"), QStringLiteral("Pinceles"), QStringLiteral("Tramas"), QStringLiteral("Texturas"), QStringLiteral("Degradados")});
-    searchRow->addWidget(edSearch, 1);
-    searchRow->addWidget(cbCat);
-    lay->addLayout(searchRow);
+    lay->addWidget(cbCat);
 
     auto *list = new QListWidget(root);
+    list->setMinimumHeight(95);
     lay->addWidget(list, 1);
 
     auto *btnRow = new QHBoxLayout();
-    auto *btnInstall = new QPushButton(QStringLiteral("⬇ Instalar / Aplicar (1 Clic)"), root);
-    auto *btnImportSut = new QPushButton(QStringLiteral("Importar .SUT"), root);
+    btnRow->setSpacing(2);
+    auto *btnInstall = new QPushButton(QStringLiteral("⬇ Instalar"), root);
+    auto *btnImportSut = new QPushButton(QStringLiteral("Import .SUT"), root);
     btnRow->addWidget(btnInstall, 1);
-    btnRow->addWidget(btnImportSut);
+    btnRow->addWidget(btnImportSut, 1);
     lay->addLayout(btnRow);
 
-    auto *lblDrop = new QLabel(QStringLiteral("Arrastra aquí archivos .sut / .abr / .kpp • 100% Gratis sin cuenta"), root);
+    auto *lblDrop = new QLabel(QStringLiteral("Arrastra .sut / .abr / .kpp aquí"), root);
+    lblDrop->setWordWrap(true);
     lblDrop->setStyleSheet(QStringLiteral("color:#8ea0b8; font-size:10px;"));
     lblDrop->setAlignment(Qt::AlignCenter);
     lay->addWidget(lblDrop);
@@ -282,7 +290,8 @@ inline QDockWidget *createAssetsHubDocker(KisMainWindow *win, KisViewManager *vi
         }
     };
 
-    dock->setWidget(root);
+    scroll->setWidget(root);
+    dock->setWidget(scroll);
     return dock;
 }
 

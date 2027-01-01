@@ -87,6 +87,20 @@ QMainWindow, QWidget {
     color: #d4d4d4;
     font-size: 11px;
 }
+QTabBar::tab {
+    background: #23262d;
+    color: #b8c2d0;
+    padding: 3px 6px;
+    margin-right: 1px;
+    border-top-left-radius: 3px;
+    border-top-right-radius: 3px;
+    font-size: 11px;
+}
+QTabBar::tab:selected {
+    background: #353b47;
+    color: #ffffff;
+    font-weight: 600;
+}
 QMainWindow::separator {
     background-color: #161616;
     width: 2px;
@@ -240,6 +254,20 @@ QMainWindow, QWidget {
     background-color: #d8d8d8;
     color: #1e1e1e;
     font-size: 11px;
+}
+QTabBar::tab {
+    background: #23262d;
+    color: #b8c2d0;
+    padding: 3px 6px;
+    margin-right: 1px;
+    border-top-left-radius: 3px;
+    border-top-right-radius: 3px;
+    font-size: 11px;
+}
+QTabBar::tab:selected {
+    background: #353b47;
+    color: #ffffff;
+    font-weight: 600;
 }
 QMainWindow::separator {
     background-color: #b0b0b0;
@@ -626,7 +654,7 @@ inline QDockWidget *createIntermediateColorDocker(KisMainWindow *win, KisViewMan
         return existing;
     }
 
-    auto *dock = new QDockWidget(QStringLiteral("Intermediate Color"), win);
+    auto *dock = new QDockWidget(QStringLiteral("Mezcla"), win);
     dock->setObjectName(QStringLiteral("MarinaIntermediateColorDocker"));
 
     auto *root = new QWidget(dock);
@@ -646,7 +674,7 @@ inline QDockWidget *createQuickAccessDocker(KisMainWindow *win, KisViewManager *
         return existing;
     }
 
-    auto *dock = new QDockWidget(QStringLiteral("Quick Access"), win);
+    auto *dock = new QDockWidget(QStringLiteral("Accesos"), win);
     dock->setObjectName(QStringLiteral("MarinaQuickAccessDocker"));
 
     auto *root = new QWidget(dock);
@@ -894,7 +922,6 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
 
     QDockWidget *dPalette    = findDocker(win, {QStringLiteral("PaletteDocker")});
     QDockWidget *dToolOpts   = findDocker(win, {QStringLiteral("sharedtooldocker")});
-    QDockWidget *dArrange    = findDocker(win, {QStringLiteral("ArrangeDocker")});
     QDockWidget *dToolBox    = findDocker(win, {QStringLiteral("ToolBox")});
     QDockWidget *dPresets    = findDocker(win, {QStringLiteral("PresetDocker")});
     QDockWidget *dColorWheel = findDocker(win, {QStringLiteral("ColorSelectorNg")});
@@ -907,7 +934,7 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
 
     QSet<QDockWidget *> keep = {
         dPalette, dToolSliders, dBrushSize,
-        dToolOpts, dArrange, dQuickAccess, dComicStudio, d3DStudio, dAutoActions, dStoryEditor,
+        dToolOpts, dQuickAccess, dComicStudio, d3DStudio, dAutoActions, dStoryEditor,
         dToolBox, dPresets,
         dColorWheel, dIntermediate, dOverview, dSubView, dAssetsHub, dLayers
     };
@@ -944,7 +971,6 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     if (d3DStudio)    { place(d3DStudio, Qt::LeftDockWidgetArea); }
     if (dAutoActions) { place(dAutoActions, Qt::LeftDockWidgetArea); }
     if (dStoryEditor) { place(dStoryEditor, Qt::LeftDockWidgetArea); }
-    if (dArrange)     { place(dArrange, Qt::LeftDockWidgetArea); }
 
     QDockWidget *l1Anchor = l1Top ? l1Top : (l1Mid ? l1Mid : l1Bot);
     QDockWidget *l2Anchor = l2Top ? l2Top : l2Bot;
@@ -971,9 +997,6 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     }
     if (l2Bot && dStoryEditor) {
         win->tabifyDockWidget(l2Bot, dStoryEditor);
-    }
-    if (l2Bot && dArrange) {
-        win->tabifyDockWidget(l2Bot, dArrange);
     }
     if (l2Bot) {
         l2Bot->raise();
@@ -1008,6 +1031,10 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     if (r2Top && r2Mid) {
         win->splitDockWidget(r2Top, r2Mid, Qt::Vertical);
     }
+    if ((r2Mid || r2Top) && r2Bot) {
+        win->splitDockWidget(r2Mid ? r2Mid : r2Top, r2Bot, Qt::Vertical);
+    }
+    // Tabify right-middle panels AFTER splitting Layers below, so Layers always stays visible at bottom-right
     if (dIntermediate && dOverview) {
         win->tabifyDockWidget(dIntermediate, dOverview);
     }
@@ -1019,9 +1046,6 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     }
     if (dIntermediate) {
         dIntermediate->raise();
-    }
-    if ((r2Mid || r2Top) && r2Bot) {
-        win->splitDockWidget(r2Mid ? r2Mid : r2Top, r2Bot, Qt::Vertical);
     }
 
     // Bottom Animation dock (Clip Studio Paint EX mode) — tabify Onion/Curves with Timeline
@@ -1043,23 +1067,33 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
         }
     }
 
+    // Ensure central widget (e.g. Welcome page) never forces QMainWindow wider than screen
+    if (QWidget *cw = win->centralWidget()) {
+        cw->setMinimumSize(180, 180);
+        for (QWidget *ch : cw->findChildren<QWidget *>()) {
+            if (ch->minimumWidth() > 220) ch->setMinimumWidth(120);
+            if (ch->minimumHeight() > 220) ch->setMinimumHeight(120);
+        }
+    }
+    win->setMinimumSize(640, 480);
+
     // Compute responsive dock proportions from available screen geometry so the window
     // NEVER overflows off-screen (especially when Animation timeline is active).
-    const QRect avail = win->screen() ? win->screen()->availableGeometry() : QRect(0, 0, 1600, 900);
+    const QRect avail = win->screen() ? win->screen()->availableGeometry() : QRect(0, 0, 1536, 912);
     const int availW = std::max(1024, avail.width());
     const int availH = std::max(640, avail.height());
-    const int animH  = showAnimation ? std::min(190, static_cast<int>(availH * 0.22)) : 0;
-    const int workH  = std::max(360, availH - animH - 96);
+    const int animH  = showAnimation ? std::min(185, static_cast<int>(availH * 0.22)) : 0;
+    const int workH  = std::max(360, availH - animH - 110);
 
-    // Slightly narrower side columns when Animation is open to maximize canvas & fit comfortably
-    const int l1W = showAnimation ? std::min(148, availW / 10) : std::min(168, availW / 9);
-    const int l2W = showAnimation ? std::min(182, availW / 8)  : std::min(210, availW / 7);
-    const int r1W = showAnimation ? std::min(168, availW / 9)  : std::min(190, availW / 8);
-    const int r2W = showAnimation ? std::min(205, availW / 7)  : std::min(235, availW / 6);
+    // Balanced 4-column widths: readable tabs & 2-col brush presets while keeping ~50% width for canvas
+    const int l1W = showAnimation ? std::min(144, availW / 10) : std::min(152, availW / 10);
+    const int l2W = showAnimation ? std::min(196, availW / 8)  : std::min(215, availW / 7);
+    const int r1W = showAnimation ? std::min(176, availW / 9)  : std::min(198, availW / 8);
+    const int r2W = showAnimation ? std::min(205, availW / 7)  : std::min(225, availW / 7);
 
     for (QDockWidget *d : keep) {
         if (d) {
-            d->setMinimumSize(80, 60);
+            d->setMinimumSize(70, 50);
         }
     }
 
@@ -1070,32 +1104,34 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
         win->resizeDocks({r1Anchor, r2Anchor}, {r1W, r2W}, Qt::Horizontal);
     }
     if (l1Top && l1Mid && l1Bot) {
-        const int palH = std::min(165, static_cast<int>(workH * 0.26));
-        const int sldH = std::min(88,  static_cast<int>(workH * 0.14));
+        const int palH = std::min(165, static_cast<int>(workH * 0.25));
+        const int sldH = std::min(88,  static_cast<int>(workH * 0.13));
         const int brH  = std::max(120, workH - palH - sldH);
         win->resizeDocks({l1Top, l1Mid, l1Bot}, {palH, sldH, brH}, Qt::Vertical);
     }
     if (l2Top && l2Bot) {
-        win->resizeDocks({l2Top, l2Bot}, {static_cast<int>(workH * 0.44), static_cast<int>(workH * 0.56)}, Qt::Vertical);
+        win->resizeDocks({l2Top, l2Bot}, {static_cast<int>(workH * 0.40), static_cast<int>(workH * 0.60)}, Qt::Vertical);
     }
     if (r1Top && r1Bot) {
-        win->resizeDocks({r1Top, r1Bot}, {static_cast<int>(workH * 0.26), static_cast<int>(workH * 0.74)}, Qt::Vertical);
+        win->resizeDocks({r1Top, r1Bot}, {static_cast<int>(workH * 0.25), static_cast<int>(workH * 0.75)}, Qt::Vertical);
     }
     if (r2Top && r2Mid && r2Bot) {
-        win->resizeDocks({r2Top, r2Mid, r2Bot}, {static_cast<int>(workH * 0.28), static_cast<int>(workH * 0.27), static_cast<int>(workH * 0.45)}, Qt::Vertical);
+        win->resizeDocks({r2Top, r2Mid, r2Bot}, {static_cast<int>(workH * 0.27), static_cast<int>(workH * 0.27), static_cast<int>(workH * 0.46)}, Qt::Vertical);
     }
     if (showAnimation && bMain) {
         win->resizeDocks({bMain}, {animH}, Qt::Vertical);
     }
 
-    // Clamp window inside screen bounds if Qt expanded it past the display edges
-    QTimer::singleShot(40, win, [win, avail]() {
+    // Force window cleanly inside available screen bounds (never cut off on any edge)
+    win->setGeometry(avail);
+    win->showMaximized();
+    QTimer::singleShot(60, win, [win, avail]() {
         if (!win) return;
-        if (win->isMaximized()) {
-            win->showMaximized();
-        } else if (win->width() > avail.width() || win->height() > avail.height() ||
-                   win->x() < avail.x() || win->y() < avail.y()) {
+        if (win->width() > avail.width() || win->height() > avail.height() ||
+            win->x() < avail.x() || win->y() < avail.y()) {
+            win->showNormal();
             win->setGeometry(avail);
+            win->showMaximized();
         }
     });
 }
@@ -1492,26 +1528,7 @@ inline void install(KisMainWindow *win, KisViewManager *viewManager)
         installCanvasBottomBar(win, viewManager);
         installSelectionLauncher(win, viewManager);
         applyCspDefaultShortcuts(viewManager);
-        // Apply optimized default layout once per layout version so future user customizations are preserved
-        KConfigGroup marinaCfg = KSharedConfig::openConfig()->group(QStringLiteral("MarinaStudio"));
-        const int appliedVer = marinaCfg.readEntry(QStringLiteral("DefaultLayoutVersion"), 0);
-        if (appliedVer < 13) {
-            applyCspLayout(win, viewManager, false);
-            marinaCfg.writeEntry(QStringLiteral("DefaultLayoutVersion"), 13);
-            marinaCfg.sync();
-        } else {
-            // Ensure custom dockers exist without overwriting user-customized sizes/positions
-            createToolSlidersDocker(win, viewManager);
-            createBrushSizeDocker(win, viewManager);
-            createIntermediateColorDocker(win, viewManager);
-            createQuickAccessDocker(win, viewManager);
-            MarinaComicStudio::createComicStudioDocker(win, viewManager);
-            Marina3DStudio::create3DStudioDocker(win, viewManager);
-            MarinaSubViewActions::createSubViewDocker(win, viewManager);
-            MarinaSubViewActions::createAutoActionsDocker(win, viewManager);
-            MarinaStoryEditor::createStoryEditorDocker(win, viewManager);
-            MarinaAssetsHub::createAssetsHubDocker(win, viewManager);
-        }
+        applyCspLayout(win, viewManager, false);
         rebrandAllVisibleUi(win);
         win->setWindowTitle(QStringLiteral("Marina Studio"));
         const QString delayedIco = QCoreApplication::applicationDirPath() + QStringLiteral("/marinastudio.ico");
