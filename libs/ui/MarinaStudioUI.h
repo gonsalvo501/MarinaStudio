@@ -1037,24 +1037,25 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
         }
     }
 
-    // Apply balanced CSP Pro proportions
+    // Apply space-efficient CSP Pro proportions (zero wasted empty space under Palette)
+    // Uses resizeDocks only (no rigid fixed heights) so user resizing & future edits never collide.
     if (l1Anchor && l2Anchor) {
-        win->resizeDocks({l1Anchor, l2Anchor}, {158, 192}, Qt::Horizontal);
+        win->resizeDocks({l1Anchor, l2Anchor}, {168, 210}, Qt::Horizontal);
     }
     if (r1Anchor && r2Anchor) {
-        win->resizeDocks({r1Anchor, r2Anchor}, {190, 230}, Qt::Horizontal);
+        win->resizeDocks({r1Anchor, r2Anchor}, {190, 235}, Qt::Horizontal);
     }
     if (l1Top && l1Mid && l1Bot) {
-        win->resizeDocks({l1Top, l1Mid, l1Bot}, {390, 82, 225}, Qt::Vertical);
+        win->resizeDocks({l1Top, l1Mid, l1Bot}, {165, 92, 420}, Qt::Vertical);
     }
     if (l2Top && l2Bot) {
-        win->resizeDocks({l2Top, l2Bot}, {430, 240}, Qt::Vertical);
+        win->resizeDocks({l2Top, l2Bot}, {290, 390}, Qt::Vertical);
     }
     if (r1Top && r1Bot) {
-        win->resizeDocks({r1Top, r1Bot}, {195, 510}, Qt::Vertical);
+        win->resizeDocks({r1Top, r1Bot}, {180, 520}, Qt::Vertical);
     }
     if (r2Top && r2Mid && r2Bot) {
-        win->resizeDocks({r2Top, r2Mid, r2Bot}, {210, 170, 340}, Qt::Vertical);
+        win->resizeDocks({r2Top, r2Mid, r2Bot}, {205, 195, 320}, Qt::Vertical);
     }
 }
 
@@ -1450,7 +1451,26 @@ inline void install(KisMainWindow *win, KisViewManager *viewManager)
         installCanvasBottomBar(win, viewManager);
         installSelectionLauncher(win, viewManager);
         applyCspDefaultShortcuts(viewManager);
-        applyCspLayout(win, viewManager, false);
+        // Apply optimized default layout once per layout version so future user customizations are preserved
+        KConfigGroup marinaCfg = KSharedConfig::openConfig()->group(QStringLiteral("MarinaStudio"));
+        const int appliedVer = marinaCfg.readEntry(QStringLiteral("DefaultLayoutVersion"), 0);
+        if (appliedVer < 13) {
+            applyCspLayout(win, viewManager, false);
+            marinaCfg.writeEntry(QStringLiteral("DefaultLayoutVersion"), 13);
+            marinaCfg.sync();
+        } else {
+            // Ensure custom dockers exist without overwriting user-customized sizes/positions
+            createToolSlidersDocker(win, viewManager);
+            createBrushSizeDocker(win, viewManager);
+            createIntermediateColorDocker(win, viewManager);
+            createQuickAccessDocker(win, viewManager);
+            MarinaComicStudio::createComicStudioDocker(win, viewManager);
+            Marina3DStudio::create3DStudioDocker(win, viewManager);
+            MarinaSubViewActions::createSubViewDocker(win, viewManager);
+            MarinaSubViewActions::createAutoActionsDocker(win, viewManager);
+            MarinaStoryEditor::createStoryEditorDocker(win, viewManager);
+            MarinaAssetsHub::createAssetsHubDocker(win, viewManager);
+        }
         rebrandAllVisibleUi(win);
         win->setWindowTitle(QStringLiteral("Marina Studio"));
         const QString delayedIco = QCoreApplication::applicationDirPath() + QStringLiteral("/marinastudio.ico");
