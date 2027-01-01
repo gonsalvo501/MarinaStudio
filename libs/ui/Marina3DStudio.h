@@ -469,7 +469,8 @@ public:
     std::function<void()> onSelectionOrPoseChanged;
 
     explicit Sculpted3DViewport(QWidget *parent = nullptr) : QWidget(parent) {
-        setMinimumSize(320, 360);
+        setMinimumSize(140, 130);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         setMouseTracking(true);
         asset.loadFromDisk();
         addMannequinActor(QStringLiteral("Maniquí 1"), Vec3(0.0f, 0.0f, 0.0f));

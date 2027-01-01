@@ -84,7 +84,8 @@ public:
     std::function<void(const QColor &)> onColorPicked;
 
     explicit SubViewCanvas(QWidget *parent = nullptr) : QWidget(parent) {
-        setMinimumSize(200, 175);
+        setMinimumSize(120, 95);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         setCursor(Qt::CrossCursor);
         setMouseTracking(true);
     }

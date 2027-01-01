@@ -40,6 +40,7 @@
 #include <QPainter>
 #include <QPen>
 #include <QPushButton>
+#include <QScreen>
 #include <QRect>
 #include <QScrollArea>
 #include <QSet>
@@ -1023,40 +1024,80 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
         win->splitDockWidget(r2Mid ? r2Mid : r2Top, r2Bot, Qt::Vertical);
     }
 
-    // Bottom Animation dock (Clip Studio Paint EX mode)
+    // Bottom Animation dock (Clip Studio Paint EX mode) — tabify Onion/Curves with Timeline
+    // so horizontal & vertical minimum size never overflows the screen
+    QDockWidget *bMain = nullptr;
     if (showAnimation) {
-        QDockWidget *bMain = place(dTimeline, Qt::BottomDockWidgetArea);
+        bMain = place(dTimeline, Qt::BottomDockWidgetArea);
         if (bMain && dCurves) {
             place(dCurves, Qt::BottomDockWidgetArea);
             win->tabifyDockWidget(bMain, dCurves);
-            bMain->raise();
         }
         if (bMain && dOnion) {
             place(dOnion, Qt::BottomDockWidgetArea);
-            win->splitDockWidget(bMain, dOnion, Qt::Horizontal);
+            win->tabifyDockWidget(bMain, dOnion);
+        }
+        if (bMain) {
+            bMain->setMinimumHeight(110);
+            bMain->raise();
         }
     }
 
-    // Apply space-efficient CSP Pro proportions (zero wasted empty space under Palette)
-    // Uses resizeDocks only (no rigid fixed heights) so user resizing & future edits never collide.
+    // Compute responsive dock proportions from available screen geometry so the window
+    // NEVER overflows off-screen (especially when Animation timeline is active).
+    const QRect avail = win->screen() ? win->screen()->availableGeometry() : QRect(0, 0, 1600, 900);
+    const int availW = std::max(1024, avail.width());
+    const int availH = std::max(640, avail.height());
+    const int animH  = showAnimation ? std::min(190, static_cast<int>(availH * 0.22)) : 0;
+    const int workH  = std::max(360, availH - animH - 96);
+
+    // Slightly narrower side columns when Animation is open to maximize canvas & fit comfortably
+    const int l1W = showAnimation ? std::min(148, availW / 10) : std::min(168, availW / 9);
+    const int l2W = showAnimation ? std::min(182, availW / 8)  : std::min(210, availW / 7);
+    const int r1W = showAnimation ? std::min(168, availW / 9)  : std::min(190, availW / 8);
+    const int r2W = showAnimation ? std::min(205, availW / 7)  : std::min(235, availW / 6);
+
+    for (QDockWidget *d : keep) {
+        if (d) {
+            d->setMinimumSize(80, 60);
+        }
+    }
+
     if (l1Anchor && l2Anchor) {
-        win->resizeDocks({l1Anchor, l2Anchor}, {168, 210}, Qt::Horizontal);
+        win->resizeDocks({l1Anchor, l2Anchor}, {l1W, l2W}, Qt::Horizontal);
     }
     if (r1Anchor && r2Anchor) {
-        win->resizeDocks({r1Anchor, r2Anchor}, {190, 235}, Qt::Horizontal);
+        win->resizeDocks({r1Anchor, r2Anchor}, {r1W, r2W}, Qt::Horizontal);
     }
     if (l1Top && l1Mid && l1Bot) {
-        win->resizeDocks({l1Top, l1Mid, l1Bot}, {165, 92, 420}, Qt::Vertical);
+        const int palH = std::min(165, static_cast<int>(workH * 0.26));
+        const int sldH = std::min(88,  static_cast<int>(workH * 0.14));
+        const int brH  = std::max(120, workH - palH - sldH);
+        win->resizeDocks({l1Top, l1Mid, l1Bot}, {palH, sldH, brH}, Qt::Vertical);
     }
     if (l2Top && l2Bot) {
-        win->resizeDocks({l2Top, l2Bot}, {290, 390}, Qt::Vertical);
+        win->resizeDocks({l2Top, l2Bot}, {static_cast<int>(workH * 0.44), static_cast<int>(workH * 0.56)}, Qt::Vertical);
     }
     if (r1Top && r1Bot) {
-        win->resizeDocks({r1Top, r1Bot}, {180, 520}, Qt::Vertical);
+        win->resizeDocks({r1Top, r1Bot}, {static_cast<int>(workH * 0.26), static_cast<int>(workH * 0.74)}, Qt::Vertical);
     }
     if (r2Top && r2Mid && r2Bot) {
-        win->resizeDocks({r2Top, r2Mid, r2Bot}, {205, 195, 320}, Qt::Vertical);
+        win->resizeDocks({r2Top, r2Mid, r2Bot}, {static_cast<int>(workH * 0.28), static_cast<int>(workH * 0.27), static_cast<int>(workH * 0.45)}, Qt::Vertical);
     }
+    if (showAnimation && bMain) {
+        win->resizeDocks({bMain}, {animH}, Qt::Vertical);
+    }
+
+    // Clamp window inside screen bounds if Qt expanded it past the display edges
+    QTimer::singleShot(40, win, [win, avail]() {
+        if (!win) return;
+        if (win->isMaximized()) {
+            win->showMaximized();
+        } else if (win->width() > avail.width() || win->height() > avail.height() ||
+                   win->x() < avail.x() || win->y() < avail.y()) {
+            win->setGeometry(avail);
+        }
+    });
 }
 
 // ============================================================================
