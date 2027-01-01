@@ -67,6 +67,7 @@
 
 #include "Marina3DStudio.h"
 #include "MarinaSubViewAndActions.h"
+#include "MarinaStoryEditor.h"
 #include "MarinaComicAndLayerPro.h"
 #include "MarinaProTools.h"
 #include "MarinaSutImporter.h"
@@ -886,6 +887,7 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     QDockWidget *d3DStudio     = Marina3DStudio::create3DStudioDocker(win, viewManager);
     QDockWidget *dSubView      = MarinaSubViewActions::createSubViewDocker(win, viewManager);
     QDockWidget *dAutoActions  = MarinaSubViewActions::createAutoActionsDocker(win, viewManager);
+    QDockWidget *dStoryEditor  = MarinaStoryEditor::createStoryEditorDocker(win, viewManager);
 
     QDockWidget *dPalette    = findDocker(win, {QStringLiteral("PaletteDocker")});
     QDockWidget *dToolOpts   = findDocker(win, {QStringLiteral("sharedtooldocker")});
@@ -902,7 +904,7 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
 
     QSet<QDockWidget *> keep = {
         dPalette, dToolSliders, dBrushSize,
-        dToolOpts, dArrange, dQuickAccess, dComicStudio, d3DStudio, dAutoActions,
+        dToolOpts, dArrange, dQuickAccess, dComicStudio, d3DStudio, dAutoActions, dStoryEditor,
         dToolBox, dPresets,
         dColorWheel, dIntermediate, dOverview, dSubView, dLayers
     };
@@ -938,6 +940,7 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     if (dComicStudio) { place(dComicStudio, Qt::LeftDockWidgetArea); }
     if (d3DStudio)    { place(d3DStudio, Qt::LeftDockWidgetArea); }
     if (dAutoActions) { place(dAutoActions, Qt::LeftDockWidgetArea); }
+    if (dStoryEditor) { place(dStoryEditor, Qt::LeftDockWidgetArea); }
     if (dArrange)     { place(dArrange, Qt::LeftDockWidgetArea); }
 
     QDockWidget *l1Anchor = l1Top ? l1Top : (l1Mid ? l1Mid : l1Bot);
@@ -962,6 +965,9 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     }
     if (l2Bot && dAutoActions) {
         win->tabifyDockWidget(l2Bot, dAutoActions);
+    }
+    if (l2Bot && dStoryEditor) {
+        win->tabifyDockWidget(l2Bot, dStoryEditor);
     }
     if (l2Bot && dArrange) {
         win->tabifyDockWidget(l2Bot, dArrange);
