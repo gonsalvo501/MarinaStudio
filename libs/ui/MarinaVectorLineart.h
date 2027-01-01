@@ -44,7 +44,7 @@ struct VectorStroke {
     std::vector<StrokeNode> pts;
 };
 
-enum class ToolMode { Draw, EraseToIntersection, Thicken, Thin };
+enum class ToolMode { Draw, EraseToIntersection, Pinch, Connect, Thicken, Thin };
 
 inline double distPointToSegment(const QPointF &p, const QPointF &a, const QPointF &b)
 {
@@ -88,6 +88,8 @@ public:
 
     void setMode(ToolMode m) { m_mode = m; }
     void setBaseWidth(double w) { m_baseWidth = w; }
+    void setBackgroundCanvas(const QImage &bg) { m_bgCanvas = bg; update(); }
+    void setStabilizer(double s) { m_stabilizer = std::max(0.0, std::min(0.85, s)); }
     void clearAll() { m_strokes.clear(); update(); }
     void undoLast() { if (!m_strokes.empty()) { m_strokes.pop_back(); update(); } }
 
@@ -145,6 +147,11 @@ protected:
     {
         QPainter p(this);
         p.fillRect(rect(), QColor(246, 246, 248));
+        if (!m_bgCanvas.isNull()) {
+            p.setOpacity(0.42);
+            p.drawImage(rect(), m_bgCanvas);
+            p.setOpacity(1.0);
+        }
         p.setRenderHint(QPainter::Antialiasing, true);
 
         auto drawStroke = [&](const VectorStroke &st) {
@@ -167,13 +174,18 @@ protected:
     {
         if (e->button() != Qt::LeftButton) return;
         const QPointF pt = e->localPos();
+        m_lastPt = pt;
         if (m_mode == ToolMode::Draw) {
             m_drawing = true;
             m_current.pts.clear();
-            m_current.pts.push_back({pt, m_baseWidth});
+            m_current.pts.push_back({pt, m_baseWidth * 0.65});
             update();
         } else if (m_mode == ToolMode::EraseToIntersection) {
             eraseSegmentUpToIntersections(pt);
+        } else if (m_mode == ToolMode::Pinch) {
+            m_pinching = true;
+        } else if (m_mode == ToolMode::Connect) {
+            connectNearbyEndpoints(pt);
         } else {
             adjustWidthNear(pt, m_mode == ToolMode::Thicken ? +0.8 : -0.8);
         }
@@ -182,30 +194,89 @@ protected:
     void mouseMoveEvent(QMouseEvent *e) override
     {
         if (!(e->buttons() & Qt::LeftButton)) return;
-        const QPointF pt = e->localPos();
+        const QPointF rawPt = e->localPos();
+        const QPointF delta = rawPt - m_lastPt;
+        m_lastPt = rawPt;
+
         if (m_mode == ToolMode::Draw && m_drawing) {
-            if (m_current.pts.empty() || std::hypot(pt.x() - m_current.pts.back().pos.x(), pt.y() - m_current.pts.back().pos.y()) >= 3.0) {
-                m_current.pts.push_back({pt, m_baseWidth});
+            QPointF pt = rawPt;
+            if (!m_current.pts.empty() && m_stabilizer > 0.01) {
+                const QPointF &prev = m_current.pts.back().pos;
+                pt = prev * m_stabilizer + rawPt * (1.0 - m_stabilizer);
+            }
+            const double dist = m_current.pts.empty() ? 10.0 : std::hypot(pt.x() - m_current.pts.back().pos.x(), pt.y() - m_current.pts.back().pos.y());
+            if (dist >= 2.5) {
+                // Subtle tapered manga ink feel based on speed
+                const double speedFactor = std::max(0.55, std::min(1.15, 1.15 - dist * 0.02));
+                m_current.pts.push_back({pt, m_baseWidth * speedFactor});
                 update();
             }
         } else if (m_mode == ToolMode::EraseToIntersection) {
-            eraseSegmentUpToIntersections(pt);
-        } else {
-            adjustWidthNear(pt, m_mode == ToolMode::Thicken ? +0.6 : -0.6);
+            eraseSegmentUpToIntersections(rawPt);
+        } else if (m_mode == ToolMode::Pinch && m_pinching) {
+            pinchStrokesNear(rawPt, delta);
+        } else if (m_mode == ToolMode::Thicken || m_mode == ToolMode::Thin) {
+            adjustWidthNear(rawPt, m_mode == ToolMode::Thicken ? +0.6 : -0.6);
         }
     }
 
     void mouseReleaseEvent(QMouseEvent *) override
     {
         if (m_drawing && m_current.pts.size() >= 2) {
+            m_current.pts.back().width *= 0.65; // Clean tapered end
             m_strokes.push_back(m_current);
         }
         m_drawing = false;
+        m_pinching = false;
         m_current.pts.clear();
         update();
     }
 
 private:
+    void pinchStrokesNear(const QPointF &center, const QPointF &delta)
+    {
+        const double radius = 52.0;
+        bool changed = false;
+        for (auto &st : m_strokes) {
+            for (auto &node : st.pts) {
+                const double d = std::hypot(node.pos.x() - center.x(), node.pos.y() - center.y());
+                if (d < radius) {
+                    const double t = 1.0 - (d / radius);
+                    const double weight = t * t * (3.0 - 2.0 * t); // Smoothstep Gaussian-like falloff
+                    node.pos += delta * weight;
+                    changed = true;
+                }
+            }
+        }
+        if (changed) update();
+    }
+
+    void connectNearbyEndpoints(const QPointF &pt)
+    {
+        // Find two closest stroke endpoints within 36px of click and weld them cleanly
+        int s1 = -1, s2 = -1;
+        bool end1 = true, end2 = false;
+        double best1 = 36.0, best2 = 36.0;
+        for (int s = 0; s < static_cast<int>(m_strokes.size()); ++s) {
+            if (m_strokes[s].pts.size() < 2) continue;
+            const double dStart = std::hypot(m_strokes[s].pts.front().pos.x() - pt.x(), m_strokes[s].pts.front().pos.y() - pt.y());
+            const double dEnd   = std::hypot(m_strokes[s].pts.back().pos.x() - pt.x(),  m_strokes[s].pts.back().pos.y() - pt.y());
+            if (dStart < best1) { best2 = best1; s2 = s1; end2 = end1; best1 = dStart; s1 = s; end1 = false; }
+            else if (dStart < best2 && s != s1) { best2 = dStart; s2 = s; end2 = false; }
+            if (dEnd < best1) { best2 = best1; s2 = s1; end2 = end1; best1 = dEnd; s1 = s; end1 = true; }
+            else if (dEnd < best2 && s != s1) { best2 = dEnd; s2 = s; end2 = true; }
+        }
+        if (s1 >= 0 && s2 >= 0 && s1 != s2) {
+            VectorStroke a = m_strokes[s1];
+            VectorStroke b = m_strokes[s2];
+            if (!end1) std::reverse(a.pts.begin(), a.pts.end());
+            if (end2)  std::reverse(b.pts.begin(), b.pts.end());
+            a.pts.insert(a.pts.end(), b.pts.begin(), b.pts.end());
+            m_strokes[s1] = std::move(a);
+            m_strokes.erase(m_strokes.begin() + s2);
+            update();
+        }
+    }
     void adjustWidthNear(const QPointF &pt, double delta)
     {
         bool changed = false;
@@ -315,25 +386,31 @@ private:
 
     std::vector<VectorStroke> m_strokes;
     VectorStroke m_current;
+    QImage m_bgCanvas;
+    QPointF m_lastPt;
     bool m_drawing = false;
+    bool m_pinching = false;
     ToolMode m_mode = ToolMode::Draw;
     double m_baseWidth = 3.5;
+    double m_stabilizer = 0.45;
 };
 
 inline void openVectorLineartDialog(KisMainWindow *win, KisViewManager *vm)
 {
     QDialog dlg(win);
-    dlg.setWindowTitle(QStringLiteral("Vector Lineart (Borrador por Intersecciones) — Marina Studio"));
-    dlg.resize(820, 560);
+    dlg.setWindowTitle(QStringLiteral("Vector Lineart Pro (Intersección + Pellizcar + Conectar) — Marina Studio"));
+    dlg.resize(900, 620);
 
     auto *lay = new QVBoxLayout(&dlg);
     auto *bar = new QHBoxLayout();
 
-    auto *bDraw  = new QPushButton(QStringLiteral("Pluma Vector"), &dlg);
-    auto *bErase = new QPushButton(QStringLiteral("Borrador Intersección"), &dlg);
-    auto *bThick = new QPushButton(QStringLiteral("+ Engrosar"), &dlg);
-    auto *bThin  = new QPushButton(QStringLiteral("- Adelgazar"), &dlg);
-    for (QPushButton *b : {bDraw, bErase, bThick, bThin}) {
+    auto *bDraw    = new QPushButton(QStringLiteral("Pluma Vector"), &dlg);
+    auto *bErase   = new QPushButton(QStringLiteral("Borrador Intersección"), &dlg);
+    auto *bPinch   = new QPushButton(QStringLiteral("Pellizcar (Pinch)"), &dlg);
+    auto *bConnect = new QPushButton(QStringLiteral("Conectar"), &dlg);
+    auto *bThick   = new QPushButton(QStringLiteral("+ Grosor"), &dlg);
+    auto *bThin    = new QPushButton(QStringLiteral("- Grosor"), &dlg);
+    for (QPushButton *b : {bDraw, bErase, bPinch, bConnect, bThick, bThin}) {
         b->setCheckable(true);
     }
     bDraw->setChecked(true);
@@ -345,12 +422,14 @@ inline void openVectorLineartDialog(KisMainWindow *win, KisViewManager *vm)
 
     auto *bUndo  = new QPushButton(QStringLiteral("Deshacer"), &dlg);
     auto *bClear = new QPushButton(QStringLiteral("Limpiar"), &dlg);
-    auto *bBakeVec = new QPushButton(QStringLiteral("Volcar Capa Vector (Editable)"), &dlg);
+    auto *bBakeVec = new QPushButton(QStringLiteral("Volcar Capa Vector (SVG)"), &dlg);
     auto *bBake    = new QPushButton(QStringLiteral("Volcar Raster"), &dlg);
     bBakeVec->setStyleSheet(QStringLiteral("background-color: #3a608a; color: #fff; font-weight: 600;"));
 
     bar->addWidget(bDraw);
     bar->addWidget(bErase);
+    bar->addWidget(bPinch);
+    bar->addWidget(bConnect);
     bar->addWidget(bThick);
     bar->addWidget(bThin);
     bar->addWidget(spinW);
@@ -362,17 +441,23 @@ inline void openVectorLineartDialog(KisMainWindow *win, KisViewManager *vm)
     lay->addLayout(bar);
 
     auto *canvas = new VectorLineartCanvas(&dlg);
+    // Load active canvas projection as semi-transparent tracing background!
+    if (vm && vm->image() && vm->image()->projection()) {
+        canvas->setBackgroundCanvas(vm->image()->projection()->convertToQImage(nullptr, vm->image()->bounds()));
+    }
     lay->addWidget(canvas, 1);
 
-    auto selectMode = [bDraw, bErase, bThick, bThin, canvas](QPushButton *active, ToolMode m) {
-        for (QPushButton *b : {bDraw, bErase, bThick, bThin}) b->setChecked(b == active);
+    auto selectMode = [bDraw, bErase, bPinch, bConnect, bThick, bThin, canvas](QPushButton *active, ToolMode m) {
+        for (QPushButton *b : {bDraw, bErase, bPinch, bConnect, bThick, bThin}) b->setChecked(b == active);
         canvas->setMode(m);
     };
 
-    QObject::connect(bDraw,  &QPushButton::clicked, &dlg, [&]() { selectMode(bDraw,  ToolMode::Draw); });
-    QObject::connect(bErase, &QPushButton::clicked, &dlg, [&]() { selectMode(bErase, ToolMode::EraseToIntersection); });
-    QObject::connect(bThick, &QPushButton::clicked, &dlg, [&]() { selectMode(bThick, ToolMode::Thicken); });
-    QObject::connect(bThin,  &QPushButton::clicked, &dlg, [&]() { selectMode(bThin,  ToolMode::Thin); });
+    QObject::connect(bDraw,    &QPushButton::clicked, &dlg, [&]() { selectMode(bDraw,    ToolMode::Draw); });
+    QObject::connect(bErase,   &QPushButton::clicked, &dlg, [&]() { selectMode(bErase,   ToolMode::EraseToIntersection); });
+    QObject::connect(bPinch,   &QPushButton::clicked, &dlg, [&]() { selectMode(bPinch,   ToolMode::Pinch); });
+    QObject::connect(bConnect, &QPushButton::clicked, &dlg, [&]() { selectMode(bConnect, ToolMode::Connect); });
+    QObject::connect(bThick,   &QPushButton::clicked, &dlg, [&]() { selectMode(bThick,   ToolMode::Thicken); });
+    QObject::connect(bThin,    &QPushButton::clicked, &dlg, [&]() { selectMode(bThin,    ToolMode::Thin); });
     QObject::connect(spinW, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, [canvas](int v) { canvas->setBaseWidth(v); });
     QObject::connect(bUndo,  &QPushButton::clicked, &dlg, [canvas]() { canvas->undoLast(); });
     QObject::connect(bClear, &QPushButton::clicked, &dlg, [canvas]() { canvas->clearAll(); });
