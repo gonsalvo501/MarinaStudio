@@ -251,8 +251,18 @@ inline void importSutDialog(KisMainWindow *win, KisViewManager *viewManager)
             newPreset->settings()->setPaintOpOpacity(info.opacity);
             newPreset->settings()->setPaintOpFlow(info.flow);
             newPreset->settings()->setPaintOpAngle(info.angleDeg);
+            newPreset->settings()->setProperty(QStringLiteral("PressureSize"), true);
+            newPreset->settings()->setProperty(QStringLiteral("PressureOpacity"), true);
+            newPreset->settings()->setProperty(QStringLiteral("Rotation/UseRotation"), true);
             if (info.scatter > 0.0) {
                 newPreset->settings()->setProperty(QStringLiteral("Scatter/useScatter"), true);
+            }
+            // Real Dual Brush (MaskedBrush) + Paper Texture wiring when .sut contains secondary tip/texture
+            if (info.isDualBrush || info.embeddedPngs.size() >= 2) {
+                newPreset->settings()->setProperty(QStringLiteral("MaskingBrush/Enabled"), true);
+                newPreset->settings()->setProperty(QStringLiteral("MaskingBrush/CompositeOp"), QStringLiteral("multiply"));
+                newPreset->settings()->setProperty(QStringLiteral("Texture/Pattern/Enabled"), true);
+                newPreset->settings()->setProperty(QStringLiteral("Texture/Pattern/Strength"), 0.55);
             }
         }
 

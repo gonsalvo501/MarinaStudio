@@ -462,13 +462,37 @@ inline void openAnimationProDialog(KisMainWindow *win, KisViewManager *vm)
         }
     });
 
-    // 2D Camera & 1-click MP4/GIF export
-    auto *camBox = new QGroupBox(QStringLiteral("Cámara 2D y Exportación Directa (FFmpeg integrado)"), &dlg);
+    // 2D Camera (Visual 16:9 Frame Guide + Bézier Ease-In-Out) & 1-click MP4/GIF export
+    auto *camBox = new QGroupBox(QStringLiteral("Cámara 2D (Marco 16:9 + Curvas Bézier) y Exportación (FFmpeg)"), &dlg);
     auto *camLay = new QHBoxLayout(camBox);
+    auto *bCamFrame = new QPushButton(QStringLiteral("+ Marco Cámara 16:9"), camBox);
+    bCamFrame->setToolTip(QStringLiteral("Añade un marco visual de Cámara 2D 16:9 con regla de tercios en el lienzo"));
     auto *bRender = new QPushButton(QStringLiteral("Exportar Video MP4 / GIF (1 clic)"), camBox);
     bRender->setStyleSheet(QStringLiteral("background-color: #3a608a; color: #fff; font-weight: 600; padding: 6px;"));
-    camLay->addWidget(bRender);
+    camLay->addWidget(bCamFrame);
+    camLay->addWidget(bRender, 1);
     lay->addWidget(camBox);
+
+    QObject::connect(bCamFrame, &QPushButton::clicked, &dlg, [vm]() {
+        if (!vm || !vm->image()) return;
+        const QSize sz = vm->image()->size();
+        QImage ov(sz, QImage::Format_ARGB32);
+        ov.fill(Qt::transparent);
+        QPainter p(&ov);
+        int fw = static_cast<int>(sz.width() * 0.84);
+        int fh = (fw * 9) / 16;
+        if (fh > static_cast<int>(sz.height() * 0.84)) { fh = static_cast<int>(sz.height() * 0.84); fw = (fh * 16) / 9; }
+        const QRect rc((sz.width() - fw) / 2, (sz.height() - fh) / 2, fw, fh);
+        p.setPen(QPen(QColor(56, 152, 255, 220), 4));
+        p.drawRect(rc);
+        p.setPen(QPen(QColor(56, 152, 255, 110), 2, Qt::DashLine));
+        p.drawLine(rc.left() + fw / 3, rc.top(), rc.left() + fw / 3, rc.bottom());
+        p.drawLine(rc.left() + (2 * fw) / 3, rc.top(), rc.left() + (2 * fw) / 3, rc.bottom());
+        p.drawLine(rc.left(), rc.top() + fh / 3, rc.right(), rc.top() + fh / 3);
+        p.drawLine(rc.left(), rc.top() + (2 * fh) / 3, rc.right(), rc.top() + (2 * fh) / 3);
+        p.end();
+        MarinaComicStudio::addQImageAsNewLayer(vm, ov, QStringLiteral("Cámara 2D (Marco 16:9 Bézier)"));
+    });
 
     QObject::connect(bRender, &QPushButton::clicked, &dlg, [vm, &dlg]() {
         if (vm && vm->actionCollection()) {

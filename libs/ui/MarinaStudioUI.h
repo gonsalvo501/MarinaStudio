@@ -68,6 +68,7 @@
 #include "Marina3DStudio.h"
 #include "MarinaSubViewAndActions.h"
 #include "MarinaStoryEditor.h"
+#include "MarinaAssetsHub.h"
 #include "MarinaComicAndLayerPro.h"
 #include "MarinaProTools.h"
 #include "MarinaSutImporter.h"
@@ -888,6 +889,7 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     QDockWidget *dSubView      = MarinaSubViewActions::createSubViewDocker(win, viewManager);
     QDockWidget *dAutoActions  = MarinaSubViewActions::createAutoActionsDocker(win, viewManager);
     QDockWidget *dStoryEditor  = MarinaStoryEditor::createStoryEditorDocker(win, viewManager);
+    QDockWidget *dAssetsHub    = MarinaAssetsHub::createAssetsHubDocker(win, viewManager);
 
     QDockWidget *dPalette    = findDocker(win, {QStringLiteral("PaletteDocker")});
     QDockWidget *dToolOpts   = findDocker(win, {QStringLiteral("sharedtooldocker")});
@@ -906,7 +908,7 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
         dPalette, dToolSliders, dBrushSize,
         dToolOpts, dArrange, dQuickAccess, dComicStudio, d3DStudio, dAutoActions, dStoryEditor,
         dToolBox, dPresets,
-        dColorWheel, dIntermediate, dOverview, dSubView, dLayers
+        dColorWheel, dIntermediate, dOverview, dSubView, dAssetsHub, dLayers
     };
     if (showAnimation) {
         keep.insert(dTimeline);
@@ -989,6 +991,9 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     if (dSubView) {
         place(dSubView, Qt::RightDockWidgetArea);
     }
+    if (dAssetsHub) {
+        place(dAssetsHub, Qt::RightDockWidgetArea);
+    }
     QDockWidget *r2Bot = place(dLayers, Qt::RightDockWidgetArea);
 
     QDockWidget *r1Anchor = r1Top ? r1Top : r1Bot;
@@ -1007,6 +1012,9 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     }
     if (dIntermediate && dSubView) {
         win->tabifyDockWidget(dIntermediate, dSubView);
+    }
+    if (dIntermediate && dAssetsHub) {
+        win->tabifyDockWidget(dIntermediate, dAssetsHub);
     }
     if (dIntermediate) {
         dIntermediate->raise();
