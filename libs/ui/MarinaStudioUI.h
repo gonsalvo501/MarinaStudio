@@ -1116,7 +1116,10 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
         win->resizeDocks({r1Top, r1Bot}, {static_cast<int>(workH * 0.25), static_cast<int>(workH * 0.75)}, Qt::Vertical);
     }
     if (r2Top && r2Mid && r2Bot) {
-        win->resizeDocks({r2Top, r2Mid, r2Bot}, {static_cast<int>(workH * 0.27), static_cast<int>(workH * 0.27), static_cast<int>(workH * 0.46)}, Qt::Vertical);
+        const int wheelH = std::max(210, std::min(r2W + 24, static_cast<int>(workH * 0.34)));
+        const int midH   = static_cast<int>((workH - wheelH) * 0.36);
+        const int layH   = std::max(140, workH - wheelH - midH);
+        win->resizeDocks({r2Top, r2Mid, r2Bot}, {wheelH, midH, layH}, Qt::Vertical);
     }
     if (showAnimation && bMain) {
         win->resizeDocks({bMain}, {animH}, Qt::Vertical);

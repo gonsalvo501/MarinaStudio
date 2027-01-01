@@ -52,10 +52,10 @@ KisColorSelectorContainer::KisColorSelectorContainer(QWidget *parent) :
     m_myPaintShadeSelector->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_minimalShadeSelector->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
-    m_widgetLayout->addWidget(m_gamutMaskToolbar);
-    m_widgetLayout->addWidget(m_colorSelector);
-    m_widgetLayout->addWidget(m_myPaintShadeSelector);
-    m_widgetLayout->addWidget(m_minimalShadeSelector);
+    m_widgetLayout->addWidget(m_gamutMaskToolbar, 0);
+    m_widgetLayout->addWidget(m_colorSelector, 5);
+    m_widgetLayout->addWidget(m_myPaintShadeSelector, 1);
+    m_widgetLayout->addWidget(m_minimalShadeSelector, 1);
 
     m_gamutMaskToolbar->hide();
     m_myPaintShadeSelector->hide();
@@ -193,22 +193,27 @@ void KisColorSelectorContainer::updateSettings()
 
 void KisColorSelectorContainer::resizeEvent(QResizeEvent * e)
 {
-    if(m_shadeSelector!=0) {
-        int minimumHeightForBothWidgets = m_colorSelector->minimumHeight()+m_shadeSelector->minimumHeight()+30; //+30 for the buttons (temporarily)
+    if (m_shadeSelector != 0) {
+        const int w = width();
+        const int h = height();
+        const int diam = qMin(w, h);
 
-        if(height()<minimumHeightForBothWidgets && m_onDockerResizeSetting== 1) {  // 1 option is hide shade selector
+        // Keep triangle/wheel as large as its surrounding container and scale shade selector proportionally
+        if (h < 120 || (h < m_colorSelector->minimumHeight() + m_shadeSelector->minimumHeight() + 24 && m_onDockerResizeSetting == 1)) {
             m_shadeSelector->hide();
-        }
-        else {
+        } else {
             m_shadeSelector->show();
-        }
-
-        // m_onDockerResizeSetting==0 is allow horizontal layout
-        if(height() < width() && m_onDockerResizeSetting==0 && m_shadeSelector!=m_minimalShadeSelector) {
-            m_widgetLayout->setDirection(QBoxLayout::LeftToRight);
-        }
-        else {
-            m_widgetLayout->setDirection(QBoxLayout::TopToBottom);
+            if (w > static_cast<int>(h * 1.35)) {
+                // Wide container: place shade bars beside the wheel so the triangle uses 100% of height
+                m_widgetLayout->setDirection(QBoxLayout::LeftToRight);
+                m_shadeSelector->setMaximumHeight(QWIDGETSIZE_MAX);
+                m_shadeSelector->setMaximumWidth(qBound(60, w - h, static_cast<int>(w * 0.42)));
+            } else {
+                // Square or tall container: keep shade selector compact & proportional to triangle diameter
+                m_widgetLayout->setDirection(QBoxLayout::TopToBottom);
+                m_shadeSelector->setMaximumWidth(QWIDGETSIZE_MAX);
+                m_shadeSelector->setMaximumHeight(qBound(20, static_cast<int>(diam * 0.20), 44));
+            }
         }
     }
 

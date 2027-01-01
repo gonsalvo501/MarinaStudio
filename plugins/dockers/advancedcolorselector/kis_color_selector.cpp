@@ -259,6 +259,7 @@ inline int iconSize(qreal width, qreal height) {
 void KisColorSelector::resizeEvent(QResizeEvent* e) {
     if (m_configuration.subType == KisColorSelectorConfiguration::Ring) {
 
+        m_ring->setInnerRingRadiusFraction(0.84);
         m_ring->setGeometry(0,0,width(), height());
 
         if (displaySettingsButton()) {
