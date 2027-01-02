@@ -91,7 +91,7 @@ inline QImage renderSmartBalloon(const QString &text, int style, bool verticalMa
         path.addEllipse(bRect);
         if (tailDir > 0) {
             QPolygonF tail;
-            const double cx = bRect.center().x(), cy = bRect.center().y();
+            const double cx = bRect.center().x();
             if (tailDir == 1)      tail << QPointF(cx - bw * 0.18, bRect.bottom() - 8) << QPointF(cx - bw * 0.32, bRect.bottom() + 48) << QPointF(cx - bw * 0.02, bRect.bottom() - 4);
             else if (tailDir == 2) tail << QPointF(cx + bw * 0.02, bRect.bottom() - 4) << QPointF(cx + bw * 0.32, bRect.bottom() + 48) << QPointF(cx + bw * 0.18, bRect.bottom() - 8);
             else if (tailDir == 3) tail << QPointF(cx - bw * 0.18, bRect.top() + 8)    << QPointF(cx - bw * 0.32, bRect.top() - 48)    << QPointF(cx - bw * 0.02, bRect.top() + 4);

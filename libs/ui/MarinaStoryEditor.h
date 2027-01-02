@@ -45,6 +45,7 @@
 
 #include "KisMainWindow.h"
 #include "KisViewManager.h"
+#include "MarinaComicEditorialPro.h"
 #include "kis_image.h"
 #include "kis_paint_device.h"
 
@@ -111,7 +112,7 @@ inline QImage createBlankComicPage(int w, int h, int pageNum)
     return img;
 }
 
-inline bool exportChapterToPrintPdf(const StoryProject &proj, const QString &pdfPath, bool cropMarks, bool pageNumbers)
+inline bool exportChapterToPrintPdf(const StoryProject &proj, const QString &pdfPath, bool cropMarks, bool pageNumbers, bool cmykProof = true)
 {
     if (proj.pages.isEmpty() || pdfPath.isEmpty()) return false;
     QPdfWriter writer(pdfPath);
@@ -126,6 +127,7 @@ inline bool exportChapterToPrintPdf(const StoryProject &proj, const QString &pdf
         if (i > 0) writer.newPage();
         QImage pg(proj.folder + QLatin1Char('/') + proj.pages[i]);
         if (pg.isNull()) continue;
+        if (cmykProof) pg = MarinaComicEditorial::convertToCmykPrintProof(pg);
 
         const QRect drawRc = cropMarks ? pageRect.adjusted(70, 70, -70, -70) : pageRect;
         QImage scaled = pg.scaled(drawRc.size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
@@ -266,8 +268,8 @@ inline QDockWidget *createStoryEditorDocker(KisMainWindow *win, KisViewManager *
     rowTop->setSpacing(2);
     auto *btnNew    = new QPushButton(QStringLiteral("Nuevo"), root);
     auto *btnOpen   = new QPushButton(QStringLiteral("Abrir"), root);
-    auto *btnSpread = new QPushButton(QStringLiteral("Spread"), root);
-    btnSpread->setToolTip(QStringLiteral("Vista Doble Página (Manga Der→Izq o Izq→Der)"));
+    auto *btnSpread = new QPushButton(QStringLiteral("Libro 3D"), root);
+    btnSpread->setToolTip(QStringLiteral("Vista Previa de Encuadernado de Libro en 3D (Manga Der→Izq o Izq→Der)"));
     rowTop->addWidget(btnNew); rowTop->addWidget(btnOpen); rowTop->addWidget(btnSpread);
     lay->addLayout(rowTop);
 
@@ -373,7 +375,7 @@ inline QDockWidget *createStoryEditorDocker(KisMainWindow *win, KisViewManager *
     });
 
     QObject::connect(btnSpread, &QPushButton::clicked, dock, [dock, proj]() {
-        showDoublePageSpreadPreview(dock, *proj);
+        MarinaComicEditorial::show3DBookBindingPreview(dock, proj->title, proj->folder, proj->pages, proj->rightToLeft);
     });
 
     QObject::connect(grid, &QListWidget::itemDoubleClicked, dock, [win, grid, proj](QListWidgetItem *) {

@@ -1359,6 +1359,12 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     QObject::connect(proMenu->addAction(QStringLiteral("Globo Inteligente (Texto + Manga Vertical)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaSmartBalloonsCam::openSmartBalloonDialog(win, viewManager);
     });
+    QObject::connect(proMenu->addAction(QStringLiteral("Cuchilla de Viñetas Diagonal (Divide Frame Border)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaComicEditorial::openPanelKnifeDialog(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Guion de Página → Globos Automáticos")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaComicEditorial::openStoryScriptImporterDialog(win, viewManager);
+    });
     QObject::connect(proMenu->addAction(QStringLiteral("Reglas Avanzadas (1/2/3 Puntos, Ojo de Pez, Paralelas, Spline)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaRulersPro::openRulersProDialog(win, viewManager);
     });
