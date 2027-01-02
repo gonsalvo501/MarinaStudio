@@ -48,6 +48,7 @@
 #include "kis_paint_layer.h"
 #include "kis_selection.h"
 #include <kactioncollection.h>
+#include "MarinaLiveTone.h"
 
 namespace MarinaComicStudio
 {
@@ -546,6 +547,14 @@ inline QDockWidget *createComicStudioDocker(KisMainWindow *win, KisViewManager *
         generateScreentone(vm, cbTone->currentIndex(), spinStep->value(), spinDot->value());
     });
     toneV->addWidget(btnTone);
+
+    auto *btnLiveTone = new QPushButton(QStringLiteral("✦ Trama en Vivo (No Destructiva)"), toneBox);
+    btnLiveTone->setStyleSheet(QStringLiteral("background:#3a608a; color:#fff; font-weight:600;"));
+    btnLiveTone->setToolTip(QStringLiteral("Convierte tu capa gris en trama manga ajustable (LPI/ángulo/forma) manteniendo intacta la capa original"));
+    QObject::connect(btnLiveTone, &QPushButton::clicked, dock, [win, vm]() {
+        MarinaLiveTone::openLiveToneDialog(win, vm);
+    });
+    toneV->addWidget(btnLiveTone);
     layout->addWidget(toneBox);
 
     // 3. Bocadillos y Líneas de acción
