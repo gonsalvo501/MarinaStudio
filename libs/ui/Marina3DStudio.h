@@ -200,43 +200,58 @@ struct MannequinAsset {
         }
         if (data.size() < 20 || std::memcmp(data.constData(), "M3D1", 4) != 0) return false;
         const uint8_t *ptr = reinterpret_cast<const uint8_t *>(data.constData());
+        const size_t totalBytes = static_cast<size_t>(data.size());
         size_t off = 4;
-        auto readU32 = [&]() -> uint32_t { uint32_t v; std::memcpy(&v, ptr + off, 4); off += 4; return v; };
-        auto readI32 = [&]() -> int32_t  { int32_t  v; std::memcpy(&v, ptr + off, 4); off += 4; return v; };
-        auto readF32 = [&]() -> float    { float    v; std::memcpy(&v, ptr + off, 4); off += 4; return v; };
+        auto hasBytes = [&](size_t need) -> bool { return need <= totalBytes && off <= totalBytes - need; };
+        auto readU32 = [&]() -> uint32_t { uint32_t v = 0; if (hasBytes(4)) { std::memcpy(&v, ptr + off, 4); off += 4; } return v; };
+        auto readI32 = [&]() -> int32_t  { int32_t  v = 0; if (hasBytes(4)) { std::memcpy(&v, ptr + off, 4); off += 4; } return v; };
+        auto readF32 = [&]() -> float    { float    v = 0; if (hasBytes(4)) { std::memcpy(&v, ptr + off, 4); off += 4; } return v; };
 
         nVerts = readU32(); nTris = readU32(); nBones = readU32(); nMorphs = readU32();
-        if (nBones != B_COUNT || nVerts == 0 || nTris == 0) return false;
+        if (nBones != B_COUNT || nVerts == 0 || nVerts > 65535 || nTris == 0 || nMorphs < 6) return false;
 
+        if (!hasBytes(static_cast<size_t>(nBones) * 28)) return false;
         bones.resize(nBones);
         for (uint32_t b = 0; b < nBones; ++b) {
             bones[b].parent = readI32();
             bones[b].restHead = {readF32(), readF32(), readF32()};
             bones[b].restTail = {readF32(), readF32(), readF32()};
         }
+        if (!hasBytes(static_cast<size_t>(nMorphs) * nBones * 12)) return false;
         morphBoneHeadDeltas.assign(nMorphs, std::vector<Vec3>(nBones));
         for (uint32_t m = 0; m < nMorphs; ++m)
             for (uint32_t b = 0; b < nBones; ++b)
                 morphBoneHeadDeltas[m][b] = {readF32(), readF32(), readF32()};
 
+        if (!hasBytes(static_cast<size_t>(nVerts) * 12)) return false;
         baseVerts.resize(nVerts);
         for (uint32_t v = 0; v < nVerts; ++v) baseVerts[v] = {readF32(), readF32(), readF32()};
 
+        const size_t skinBytes = static_cast<size_t>(nVerts) * sizeof(SkinWeight4);
+        if (!hasBytes(skinBytes)) return false;
         skin.resize(nVerts);
-        std::memcpy(skin.data(), ptr + off, nVerts * sizeof(SkinWeight4));
-        off += nVerts * sizeof(SkinWeight4);
+        std::memcpy(skin.data(), ptr + off, skinBytes);
+        off += skinBytes;
+        for (auto &sw : skin) {
+            for (int k = 0; k < 4; ++k) {
+                if (sw.idx[k] >= nBones) { sw.idx[k] = 0; sw.w[k] = 0; }
+            }
+        }
 
         morphDeltasQ.resize(nMorphs);
         const size_t morphBytes = static_cast<size_t>(nVerts) * 3 * sizeof(int16_t);
         for (uint32_t m = 0; m < nMorphs; ++m) {
+            if (!hasBytes(morphBytes)) return false;
             morphDeltasQ[m].resize(static_cast<size_t>(nVerts) * 3);
             std::memcpy(morphDeltasQ[m].data(), ptr + off, morphBytes);
             off += morphBytes;
         }
 
+        if (!hasBytes(static_cast<size_t>(nTris) * 6)) return false;
         tris.resize(nTris);
         for (uint32_t t = 0; t < nTris; ++t) {
             uint16_t idx[3]; std::memcpy(idx, ptr + off, 6); off += 6;
+            if (idx[0] >= nVerts || idx[1] >= nVerts || idx[2] >= nVerts) return false;
             tris[t] = {idx[0], idx[1], idx[2]};
         }
 
@@ -500,7 +515,7 @@ inline bool parseGlbMesh(const QString &path, ExternalMesh &out) {
     uint32_t binLen = 0, binType = 0;
     std::memcpy(&binLen, b + binHdr, 4);
     std::memcpy(&binType, b + binHdr + 4, 4);
-    if (binType != 0x004E4942u) return false;
+    if (binType != 0x004E4942u || binHdr + 8 + static_cast<size_t>(binLen) > static_cast<size_t>(raw.size())) return false;
     const uint8_t *binPtr = b + binHdr + 8;
 
     const QJsonArray accessors = root.value(QStringLiteral("accessors")).toArray();
@@ -516,11 +531,13 @@ inline bool parseGlbMesh(const QString &path, ExternalMesh &out) {
             const int bvIdx = posAcc.value(QStringLiteral("bufferView")).toInt(-1);
             if (bvIdx < 0 || bvIdx >= views.size()) continue;
             const QJsonObject bv = views[bvIdx].toObject();
-            const size_t vCount = static_cast<size_t>(posAcc.value(QStringLiteral("count")).toInt());
-            const size_t byteOff = static_cast<size_t>(bv.value(QStringLiteral("byteOffset")).toInt())
-                                 + static_cast<size_t>(posAcc.value(QStringLiteral("byteOffset")).toInt());
+            const int rawVCount = posAcc.value(QStringLiteral("count")).toInt(0);
+            if (rawVCount <= 0) continue;
+            const size_t vCount = static_cast<size_t>(rawVCount);
+            const size_t byteOff = static_cast<size_t>(std::max(0, bv.value(QStringLiteral("byteOffset")).toInt()))
+                                 + static_cast<size_t>(std::max(0, posAcc.value(QStringLiteral("byteOffset")).toInt()));
             const size_t stride = std::max<size_t>(12, static_cast<size_t>(bv.value(QStringLiteral("byteStride")).toInt(12)));
-            if (byteOff + vCount * stride > binLen) continue;
+            if (byteOff > binLen || vCount * stride > binLen - byteOff) continue;
 
             const uint32_t vBase = static_cast<uint32_t>(out.verts.size());
             for (size_t i = 0; i < vCount; ++i) {
@@ -532,11 +549,19 @@ inline bool parseGlbMesh(const QString &path, ExternalMesh &out) {
             const int idxAccIdx = prim.value(QStringLiteral("indices")).toInt(-1);
             if (idxAccIdx >= 0 && idxAccIdx < accessors.size()) {
                 const QJsonObject iAcc = accessors[idxAccIdx].toObject();
-                const QJsonObject ibv = views[iAcc.value(QStringLiteral("bufferView")).toInt()].toObject();
-                const size_t iCount = static_cast<size_t>(iAcc.value(QStringLiteral("count")).toInt());
+                const int ibvIdx = iAcc.value(QStringLiteral("bufferView")).toInt(-1);
+                if (ibvIdx < 0 || ibvIdx >= views.size()) continue;
+                const QJsonObject ibv = views[ibvIdx].toObject();
+                const int rawICount = iAcc.value(QStringLiteral("count")).toInt(0);
+                if (rawICount <= 0) continue;
+                const size_t iCount = static_cast<size_t>(rawICount);
                 const int compType = iAcc.value(QStringLiteral("componentType")).toInt();
-                const size_t iOff = static_cast<size_t>(ibv.value(QStringLiteral("byteOffset")).toInt())
-                                  + static_cast<size_t>(iAcc.value(QStringLiteral("byteOffset")).toInt());
+                const size_t elemBytes = (compType == 5125) ? 4 : ((compType == 5123) ? 2 : ((compType == 5121) ? 1 : 0));
+                if (elemBytes == 0) continue;
+                const size_t iOff = static_cast<size_t>(std::max(0, ibv.value(QStringLiteral("byteOffset")).toInt()))
+                                  + static_cast<size_t>(std::max(0, iAcc.value(QStringLiteral("byteOffset")).toInt()));
+                if (iOff > binLen || iCount * elemBytes > binLen - iOff) continue;
+
                 std::vector<uint32_t> idxs;
                 idxs.reserve(iCount);
                 for (size_t i = 0; i < iCount; ++i) {
@@ -545,7 +570,9 @@ inline bool parseGlbMesh(const QString &path, ExternalMesh &out) {
                     else if (compType == 5121) { idxs.push_back(binPtr[iOff + i]); }
                 }
                 for (size_t i = 0; i + 2 < idxs.size(); i += 3) {
-                    out.tris.push_back({vBase + idxs[i], vBase + idxs[i + 1], vBase + idxs[i + 2]});
+                    if (idxs[i] < vCount && idxs[i + 1] < vCount && idxs[i + 2] < vCount) {
+                        out.tris.push_back({vBase + idxs[i], vBase + idxs[i + 1], vBase + idxs[i + 2]});
+                    }
                 }
             } else {
                 for (uint32_t i = 0; i + 2 < vCount; i += 3) {
@@ -889,6 +916,7 @@ public:
                 const float lift = -minY;
                 for (auto &v : a.worldVerts) v.y += lift;
                 for (auto &j : a.worldJointPos) j.y += lift;
+                for (auto &bm : a.boneWorld) bm.m[7] += lift; // Keep Head Guides & bone matrices aligned!
             }
         }
 
@@ -959,10 +987,9 @@ public:
             if (!projectWorld(cb, cb.pos + d * 500.0f, vpPt, depth)) {
                 vpPt = QPointF(i == 0 ? imgSz.width() * 0.12 : imgSz.width() * 0.88, imgSz.height() * 0.45);
             }
+            // Convert pixel coords -> Document points, and add ONLY HandleType::NORMAL so VanishingPointAssistant creates all 4 valid SIDE handles!
             KisPaintingAssistantSP asst(vpFactory->createPaintingAssistant());
-            asst->addHandle(new KisPaintingAssistantHandle(vpPt), HandleType::NORMAL);
-            asst->addHandle(new KisPaintingAssistantHandle(vpPt + QPointF(120, -45)), HandleType::SIDE);
-            asst->addHandle(new KisPaintingAssistantHandle(vpPt + QPointF(120, 45)), HandleType::SIDE);
+            asst->addHandle(new KisPaintingAssistantHandle(viewManager->image()->pixelToDocument(vpPt)), HandleType::NORMAL);
             deco->addAssistant(asst);
             ++added;
         }
@@ -1026,16 +1053,18 @@ public:
         const Vec3 viewDir = norm3(cb.pos - Vec3(camPanX, camPanY, 0.0f));
         const Vec3 halfVec = norm3(lightDir + viewDir);
 
-        // Real Projected Silhouette Shadows on the floor plane (y = 0.002) following lightDir!
+        // Real Projected Silhouette Shadows composited ONCE via clean alpha mask (zero double-darkened overlap!)
         if (!transparentBg && showShadow && lightDir.y > 0.08f) {
-            QPainter sp(&img);
+            QImage shMask(w, h, QImage::Format_ARGB32);
+            shMask.fill(Qt::transparent);
+            QPainter sp(&shMask);
             sp.setPen(Qt::NoPen);
-            sp.setBrush(QColor(14, 16, 22, 85));
+            sp.setBrush(QColor(12, 14, 20, 255));
             const float invLy = 1.0f / std::max(0.18f, lightDir.y);
             for (const auto &a : actors) {
                 const auto &verts = a.worldVerts;
                 const auto &tris  = a.isExternal ? a.extBase.tris : asset.tris;
-                const int step = (tris.size() > 6000) ? 4 : 1; // Fast crisp silhouette projection
+                const int step = (tris.size() > 10000) ? 2 : 1;
                 for (size_t ti = 0; ti < tris.size(); ti += step) {
                     const auto &t = tris[ti];
                     auto projSh = [&](const Vec3 &p, QPointF &outP) -> bool {
@@ -1050,6 +1079,11 @@ public:
                     }
                 }
             }
+            sp.end();
+            QPainter comp(&img);
+            comp.setOpacity(0.32);
+            comp.drawImage(0, 0, shMask);
+            comp.end();
         }
 
         // Rasterize ALL actors into the shared Z-buffer!
@@ -1093,11 +1127,22 @@ public:
                 if (minX > maxX || minY > maxY) continue;
 
                 const float invArea = 1.0f / area;
-                const float za = projDepth[tri.a], zb = projDepth[tri.b], zc = projDepth[tri.c];
+                const float za = std::max(0.12f, projDepth[tri.a]);
+                const float zb = std::max(0.12f, projDepth[tri.b]);
+                const float zc = std::max(0.12f, projDepth[tri.c]);
+                const float invZa = 1.0f / za, invZb = 1.0f / zb, invZc = 1.0f / zc;
                 const Vec3 &na = norms[tri.a], &nb = norms[tri.b], &nc = norms[tri.c];
                 const float aoA = (!a.isExternal && tri.a < asset.vertAO.size()) ? asset.vertAO[tri.a] : 1.0f;
                 const float aoB = (!a.isExternal && tri.b < asset.vertAO.size()) ? asset.vertAO[tri.b] : 1.0f;
                 const float aoC = (!a.isExternal && tri.c < asset.vertAO.size()) ? asset.vertAO[tri.c] : 1.0f;
+                const bool hasTex = a.isExternal && !a.extBase.texture.isNull() &&
+                                    tri.a < a.extBase.uvs.size() && tri.b < a.extBase.uvs.size() && tri.c < a.extBase.uvs.size();
+                const float uA = hasTex ? static_cast<float>(a.extBase.uvs[tri.a].x()) * invZa : 0.0f;
+                const float vA = hasTex ? static_cast<float>(a.extBase.uvs[tri.a].y()) * invZa : 0.0f;
+                const float uB = hasTex ? static_cast<float>(a.extBase.uvs[tri.b].x()) * invZb : 0.0f;
+                const float vB = hasTex ? static_cast<float>(a.extBase.uvs[tri.b].y()) * invZb : 0.0f;
+                const float uC = hasTex ? static_cast<float>(a.extBase.uvs[tri.c].x()) * invZc : 0.0f;
+                const float vC = hasTex ? static_cast<float>(a.extBase.uvs[tri.c].y()) * invZc : 0.0f;
 
                 for (int y = minY; y <= maxY; ++y) {
                     const float py = static_cast<float>(y) + 0.5f;
@@ -1113,7 +1158,8 @@ public:
                         const float w2 = 1.0f - w0 - w1;
                         if (w2 < 0.0f) continue;
 
-                        const float z = w0 * za + w1 * zb + w2 * zc;
+                        const float invZ = w0 * invZa + w1 * invZb + w2 * invZc;
+                        const float z = 1.0f / std::max(1e-5f, invZ);
                         const size_t idx = rowOff + static_cast<size_t>(x);
                         if (z >= zBuf[idx]) continue;
                         zBuf[idx] = z;
@@ -1132,15 +1178,15 @@ public:
                         const float ao = w0 * aoA + w1 * aoB + w2 * aoC;
                         const float hemi = 0.5f + 0.5f * n.y;
 
-                        // Sample UV texture when external prop or 3D Primitive carries a texture
+                        // Perspective-correct UV texture sampling for 3D Primitives & Props
                         float texR = tintR, texG = tintG, texB = tintB;
-                        if (a.isExternal && !a.extBase.texture.isNull() &&
-                            tri.a < a.extBase.uvs.size() && tri.b < a.extBase.uvs.size() && tri.c < a.extBase.uvs.size()) {
-                            const double u = a.extBase.uvs[tri.a].x() * w0 + a.extBase.uvs[tri.b].x() * w1 + a.extBase.uvs[tri.c].x() * w2;
-                            const double v = a.extBase.uvs[tri.a].y() * w0 + a.extBase.uvs[tri.b].y() * w1 + a.extBase.uvs[tri.c].y() * w2;
-                            const int tx = std::max(0, std::min(a.extBase.texture.width() - 1,  static_cast<int>(std::fmod(std::fabs(u), 1.0) * a.extBase.texture.width())));
-                            const int ty = std::max(0, std::min(a.extBase.texture.height() - 1, static_cast<int>(std::fmod(std::fabs(v), 1.0) * a.extBase.texture.height())));
-                            const QRgb tc = a.extBase.texture.pixel(tx, ty);
+                        if (hasTex) {
+                            const float u = (uA * w0 + uB * w1 + uC * w2) * z;
+                            const float v = (vA * w0 + vB * w1 + vC * w2) * z;
+                            const int tw = a.extBase.texture.width(), th = a.extBase.texture.height();
+                            const int tx = std::max(0, std::min(tw - 1, static_cast<int>(std::fmod(std::fabs(u), 1.0f) * tw)));
+                            const int ty = std::max(0, std::min(th - 1, static_cast<int>(std::fmod(std::fabs(v), 1.0f) * th)));
+                            const QRgb tc = reinterpret_cast<const QRgb *>(a.extBase.texture.constScanLine(ty))[tx];
                             texR = qRed(tc) / 255.0f; texG = qGreen(tc) / 255.0f; texB = qBlue(tc) / 255.0f;
                         }
 
@@ -1533,45 +1579,49 @@ protected:
             const float dy = static_cast<float>(delta.y()) * 0.55f;
             auto clamp = [](float v, float lo, float hi) { return std::max(lo, std::min(hi, v)); };
             auto &br = cur->pose.boneRot;
+            // Camera-relative horizontal projection so dragging works naturally from front, side, and back views!
+            const float relYawRad = (camYaw - cur->worldYaw) * (3.14159265f / 180.0f);
+            const float dxView = dx * std::cos(relYawRad);
+            const float dzView = dx * std::sin(relYawRad);
             // Full-Body IK Chain with Anatomical Limits (Clavicle + Spine + Pelvis follow naturally!)
             if (draggingHandleBone == B_HAND_L) {
-                br[B_UARM_L].x    = clamp(br[B_UARM_L].x - dy * 0.68f, -155.0f, 90.0f);
-                br[B_UARM_L].z    = clamp(br[B_UARM_L].z + dx * 0.68f, -95.0f, 110.0f);
-                br[B_LARM_L].x    = clamp(br[B_LARM_L].x - dy * 0.48f, -140.0f, 0.0f); // Elbow anatomical limit
-                br[B_CLAV_L].z    = clamp(br[B_CLAV_L].z + dx * 0.16f, -22.0f, 28.0f);
-                br[B_SPINE_MID].y = clamp(br[B_SPINE_MID].y + dx * 0.14f, -45.0f, 45.0f);
+                br[B_UARM_L].x    = clamp(br[B_UARM_L].x - dy * 0.68f + dzView * 0.45f, -155.0f, 90.0f);
+                br[B_UARM_L].z    = clamp(br[B_UARM_L].z + dxView * 0.68f, -95.0f, 110.0f);
+                br[B_LARM_L].x    = clamp(br[B_LARM_L].x - dy * 0.48f, -140.0f, 0.0f);
+                br[B_CLAV_L].z    = clamp(br[B_CLAV_L].z + dxView * 0.16f, -22.0f, 28.0f);
+                br[B_SPINE_MID].y = clamp(br[B_SPINE_MID].y + dxView * 0.14f, -45.0f, 45.0f);
                 br[B_SPINE_MID].x = clamp(br[B_SPINE_MID].x - dy * 0.10f, -35.0f, 45.0f);
             } else if (draggingHandleBone == B_HAND_R) {
-                br[B_UARM_R].x    = clamp(br[B_UARM_R].x - dy * 0.68f, -155.0f, 90.0f);
-                br[B_UARM_R].z    = clamp(br[B_UARM_R].z + dx * 0.68f, -110.0f, 95.0f);
+                br[B_UARM_R].x    = clamp(br[B_UARM_R].x - dy * 0.68f - dzView * 0.45f, -155.0f, 90.0f);
+                br[B_UARM_R].z    = clamp(br[B_UARM_R].z + dxView * 0.68f, -110.0f, 95.0f);
                 br[B_LARM_R].x    = clamp(br[B_LARM_R].x - dy * 0.48f, -140.0f, 0.0f);
-                br[B_CLAV_R].z    = clamp(br[B_CLAV_R].z + dx * 0.16f, -28.0f, 22.0f);
-                br[B_SPINE_MID].y = clamp(br[B_SPINE_MID].y + dx * 0.14f, -45.0f, 45.0f);
+                br[B_CLAV_R].z    = clamp(br[B_CLAV_R].z + dxView * 0.16f, -28.0f, 22.0f);
+                br[B_SPINE_MID].y = clamp(br[B_SPINE_MID].y + dxView * 0.14f, -45.0f, 45.0f);
                 br[B_SPINE_MID].x = clamp(br[B_SPINE_MID].x - dy * 0.10f, -35.0f, 45.0f);
             } else if (draggingHandleBone == B_FOOT_L) {
-                br[B_THIGH_L].x = clamp(br[B_THIGH_L].x + dy * 0.68f, -125.0f, 65.0f);
-                br[B_THIGH_L].z = clamp(br[B_THIGH_L].z + dx * 0.48f, -45.0f, 65.0f);
-                br[B_SHIN_L].x  = clamp(br[B_SHIN_L].x  - dy * 0.62f, 0.0f, 140.0f); // Knee never bends backward
+                br[B_THIGH_L].x = clamp(br[B_THIGH_L].x + dy * 0.68f - dzView * 0.40f, -125.0f, 65.0f);
+                br[B_THIGH_L].z = clamp(br[B_THIGH_L].z + dxView * 0.48f, -45.0f, 65.0f);
+                br[B_SHIN_L].x  = clamp(br[B_SHIN_L].x  - dy * 0.62f, 0.0f, 140.0f);
                 br[B_FOOT_L].x  = clamp(-br[B_THIGH_L].x * 0.25f - br[B_SHIN_L].x * 0.25f, -45.0f, 55.0f);
-                br[B_ROOT].z    = clamp(br[B_ROOT].z + dx * 0.08f, -22.0f, 22.0f);
+                br[B_ROOT].z    = clamp(br[B_ROOT].z + dxView * 0.08f, -22.0f, 22.0f);
             } else if (draggingHandleBone == B_FOOT_R) {
-                br[B_THIGH_R].x = clamp(br[B_THIGH_R].x + dy * 0.68f, -125.0f, 65.0f);
-                br[B_THIGH_R].z = clamp(br[B_THIGH_R].z + dx * 0.48f, -65.0f, 45.0f);
+                br[B_THIGH_R].x = clamp(br[B_THIGH_R].x + dy * 0.68f + dzView * 0.40f, -125.0f, 65.0f);
+                br[B_THIGH_R].z = clamp(br[B_THIGH_R].z + dxView * 0.48f, -65.0f, 45.0f);
                 br[B_SHIN_R].x  = clamp(br[B_SHIN_R].x  - dy * 0.62f, 0.0f, 140.0f);
                 br[B_FOOT_R].x  = clamp(-br[B_THIGH_R].x * 0.25f - br[B_SHIN_R].x * 0.25f, -45.0f, 55.0f);
-                br[B_ROOT].z    = clamp(br[B_ROOT].z + dx * 0.08f, -22.0f, 22.0f);
+                br[B_ROOT].z    = clamp(br[B_ROOT].z + dxView * 0.08f, -22.0f, 22.0f);
             } else if (draggingHandleBone == B_HEAD) {
-                br[B_HEAD].y = clamp(br[B_HEAD].y + dx, -75.0f, 75.0f);
+                br[B_HEAD].y = clamp(br[B_HEAD].y + dxView, -75.0f, 75.0f);
                 br[B_HEAD].x = clamp(br[B_HEAD].x + dy, -55.0f, 55.0f);
             } else if (draggingHandleBone == B_CHEST) {
                 br[B_SPINE_MID].x = clamp(br[B_SPINE_MID].x + dy * 0.6f, -55.0f, 65.0f);
-                br[B_SPINE_MID].y = clamp(br[B_SPINE_MID].y + dx * 0.6f, -60.0f, 60.0f);
+                br[B_SPINE_MID].y = clamp(br[B_SPINE_MID].y + dxView * 0.6f, -60.0f, 60.0f);
             } else if (draggingHandleBone == B_ROOT) {
                 br[B_ROOT].y = clamp(br[B_ROOT].y + dx * 0.7f, -180.0f, 180.0f);
                 br[B_ROOT].x = clamp(br[B_ROOT].x + dy * 0.5f, -60.0f, 60.0f);
             } else {
                 br[draggingHandleBone].x = clamp(br[draggingHandleBone].x + dy, -160.0f, 160.0f);
-                br[draggingHandleBone].y = clamp(br[draggingHandleBone].y + dx, -160.0f, 160.0f);
+                br[draggingHandleBone].y = clamp(br[draggingHandleBone].y + dxView, -160.0f, 160.0f);
             }
             markSkinDirty();
             if (onSelectionOrPoseChanged) onSelectionOrPoseChanged();
@@ -1706,10 +1756,28 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
             }
         }
     });
-    QObject::connect(bCam, &QPushButton::toggled, dock, [webcamProc, webcamTimer](bool on) {
+    QObject::connect(bCam, &QPushButton::toggled, dock, [dock, bCam, webcamProc, webcamTimer](bool on) {
         if (on) {
-            const QString script = QStringLiteral("C:/Proyectos/MarinaStudio/tools/webcam_pose_bridge.py");
+            const QStringList candidates = {
+                QCoreApplication::applicationDirPath() + QStringLiteral("/tools/webcam_pose_bridge.py"),
+                QCoreApplication::applicationDirPath() + QStringLiteral("/webcam_pose_bridge.py"),
+                QCoreApplication::applicationDirPath() + QStringLiteral("/../tools/webcam_pose_bridge.py")
+            };
+            QString script;
+            for (const QString &c : candidates) { if (QFile::exists(c)) { script = c; break; } }
+            if (script.isEmpty()) {
+                bCam->setChecked(false);
+                QMessageBox::information(dock, QStringLiteral("Webcam Pose — Marina Studio"),
+                                         QStringLiteral("No se encontró tools/webcam_pose_bridge.py en la carpeta de instalación."));
+                return;
+            }
             webcamProc->start(QStringLiteral("python"), {script});
+            if (!webcamProc->waitForStarted(1500)) {
+                bCam->setChecked(false);
+                QMessageBox::information(dock, QStringLiteral("Webcam Pose — Marina Studio"),
+                                         QStringLiteral("Se requiere Python con opencv-python y mediapipe instalados en el sistema para el escáner por webcam."));
+                return;
+            }
             webcamTimer->start();
         } else {
             webcamTimer->stop();
@@ -1812,7 +1880,7 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
         auto *a = vp->currentActor();
         if (!a || !a->isExternal) return;
         const QString p = QFileDialog::getOpenFileName(dock, QStringLiteral("Cargar Textura UV (.png / .jpg)"), QStandardPaths::writableLocation(QStandardPaths::PicturesLocation), QStringLiteral("Imágenes (*.png *.jpg *.jpeg)"));
-        if (!p.isEmpty()) { QImage t(p); if (!t.isNull()) { a->extBase.texture = t; vp->update(); } }
+        if (!p.isEmpty()) { QImage t(p); if (!t.isNull()) { a->extBase.texture = t.convertToFormat(QImage::Format_ARGB32); vp->update(); } }
     });
 
     sLay->addStretch();
@@ -2017,7 +2085,10 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     scroll->setWidget(root);
     dock->setWidget(scroll);
 
-    auto syncAllUI = [vp, cbActor, slPosX, slPosZ, slYawA, slScaleA, cbBodyType, slMuscle, slWeight, slHeight, slHead, cbBone, slRotX, slRotY, slRotZ, cbHandL, cbHandR]() {
+    auto syncAllUI = [vp, cbActor, slPosX, slPosZ, slYawA, slScaleA, cbBodyType, slMuscle, slWeight, slHeight, slHead,
+                      cbExpr, slJaw = jawPair.second, slCran = cranPair.second, slNose = nosePair.second,
+                      slShW = shWPair.second, slWstW = wstWPair.second, slHipW = hipWPair.second, slLegL = legLPair.second,
+                      cbBone, slRotX, slRotY, slRotZ, cbHandL, cbHandR]() {
         cbActor->blockSignals(true);
         cbActor->clear();
         for (const auto &a : vp->actors) cbActor->addItem(a.name);
@@ -2026,16 +2097,27 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
 
         SceneActor *cur = vp->currentActor();
         if (!cur) return;
-        slPosX->blockSignals(true); slPosX->setValue(static_cast<int>(std::round(cur->worldPos.x * 100.0f))); slPosX->blockSignals(false);
-        slPosZ->blockSignals(true); slPosZ->setValue(static_cast<int>(std::round(cur->worldPos.z * 100.0f))); slPosZ->blockSignals(false);
-        slYawA->blockSignals(true); slYawA->setValue(static_cast<int>(std::round(cur->worldYaw))); slYawA->blockSignals(false);
-        slScaleA->blockSignals(true); slScaleA->setValue(static_cast<int>(std::round(cur->worldScale * 100.0f))); slScaleA->blockSignals(false);
+        auto setSl = [](QSlider *s, int v) { s->blockSignals(true); s->setValue(v); s->blockSignals(false); };
+        setSl(slPosX,   static_cast<int>(std::round(cur->worldPos.x * 100.0f)));
+        setSl(slPosZ,   static_cast<int>(std::round(cur->worldPos.z * 100.0f)));
+        setSl(slYawA,   static_cast<int>(std::round(cur->worldYaw)));
+        setSl(slScaleA, static_cast<int>(std::round(cur->worldScale * 100.0f)));
 
         cbBodyType->blockSignals(true); cbBodyType->setCurrentIndex(cur->pose.bodyType); cbBodyType->blockSignals(false);
-        slMuscle->blockSignals(true); slMuscle->setValue(static_cast<int>(std::round(cur->pose.muscle * 100.0f))); slMuscle->blockSignals(false);
-        slWeight->blockSignals(true); slWeight->setValue(static_cast<int>(std::round(cur->pose.weight * 100.0f))); slWeight->blockSignals(false);
-        slHeight->blockSignals(true); slHeight->setValue(static_cast<int>(std::round(cur->pose.heightScale * 100.0f))); slHeight->blockSignals(false);
-        slHead->blockSignals(true); slHead->setValue(static_cast<int>(std::round(cur->pose.headScale * 100.0f))); slHead->blockSignals(false);
+        setSl(slMuscle, static_cast<int>(std::round(cur->pose.muscle * 100.0f)));
+        setSl(slWeight, static_cast<int>(std::round(cur->pose.weight * 100.0f)));
+        setSl(slHeight, static_cast<int>(std::round(cur->pose.heightScale * 100.0f)));
+        setSl(slHead,   static_cast<int>(std::round(cur->pose.headScale * 100.0f)));
+
+        cbExpr->blockSignals(true); cbExpr->setCurrentIndex(cur->pose.facialExpr); cbExpr->blockSignals(false);
+        setSl(slJaw,  static_cast<int>(std::round(cur->pose.jawTaper * 100.0f)));
+        setSl(slCran, static_cast<int>(std::round(cur->pose.craniumScale * 100.0f)));
+        setSl(slNose, static_cast<int>(std::round(cur->pose.noseDepth * 100.0f)));
+        setSl(slShW,  static_cast<int>(std::round(cur->pose.shoulderWidth * 100.0f)));
+        setSl(slWstW, static_cast<int>(std::round(cur->pose.waistWidth * 100.0f)));
+        setSl(slHipW, static_cast<int>(std::round(cur->pose.hipWidth * 100.0f)));
+        setSl(slLegL, static_cast<int>(std::round(cur->pose.legLength * 100.0f)));
+
         cbHandL->blockSignals(true); cbHandL->setCurrentIndex(cur->pose.lHandPreset); cbHandL->blockSignals(false);
         cbHandR->blockSignals(true); cbHandR->setCurrentIndex(cur->pose.rHandPreset); cbHandR->blockSignals(false);
 
@@ -2044,9 +2126,9 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
             if (cbBone->itemData(i).toInt() == b) { cbBone->blockSignals(true); cbBone->setCurrentIndex(i); cbBone->blockSignals(false); break; }
         }
         const Vec3 &r = cur->pose.boneRot[b];
-        slRotX->blockSignals(true); slRotX->setValue(static_cast<int>(std::round(r.x))); slRotX->blockSignals(false);
-        slRotY->blockSignals(true); slRotY->setValue(static_cast<int>(std::round(r.y))); slRotY->blockSignals(false);
-        slRotZ->blockSignals(true); slRotZ->setValue(static_cast<int>(std::round(r.z))); slRotZ->blockSignals(false);
+        setSl(slRotX, static_cast<int>(std::round(r.x)));
+        setSl(slRotY, static_cast<int>(std::round(r.y)));
+        setSl(slRotZ, static_cast<int>(std::round(r.z)));
     };
     vp->onSelectionOrPoseChanged = syncAllUI;
 
@@ -2104,14 +2186,41 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     QObject::connect(chkHandles, &QCheckBox::toggled, vp, [vp](bool on) { vp->showHandles = on; vp->update(); });
     QObject::connect(chkGuides,  &QCheckBox::toggled, vp, [vp](bool on) { vp->showHeadGuides = on; vp->update(); });
 
-    // Actions
-    QObject::connect(btnStamp, &QPushButton::clicked, dock, [vp, viewManager]() {
-        MarinaComicStudio::addQImageAsNewLayer(viewManager, vp->renderFrame(960, 1080, true, false, false), QStringLiteral("Escena 3D (Referencia)"));
+    // Actions (scale proportionally to active canvas resolution & notify if no document open)
+    auto renderForCanvas = [vp](const QSize &docSz, bool ltMode, bool withTone) -> QImage {
+        const double sc = std::min(1.0, 1800.0 / std::max(1, std::max(docSz.width(), docSz.height())));
+        const int rw = std::max(64, static_cast<int>(std::round(docSz.width() * sc)));
+        const int rh = std::max(64, static_cast<int>(std::round(docSz.height() * sc)));
+        QImage r = ltMode ? vp->renderLTLineart(rw, rh, withTone) : vp->renderFrame(rw, rh, true, false, false);
+        if (r.size() != docSz) {
+            r = r.scaled(docSz, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        }
+        return r;
+    };
+    QObject::connect(btnStamp, &QPushButton::clicked, dock, [dock, viewManager, renderForCanvas]() {
+        if (!viewManager || !viewManager->image()) {
+            QMessageBox::information(dock, QStringLiteral("Estudio 3D — Marina Studio"),
+                                     QStringLiteral("Abre o crea primero un lienzo para estampar la escena 3D."));
+            return;
+        }
+        MarinaComicStudio::addQImageAsNewLayer(viewManager, renderForCanvas(viewManager->image()->size(), false, false),
+                                               QStringLiteral("Escena 3D (Referencia)"));
     });
-    QObject::connect(btnLT, &QPushButton::clicked, dock, [vp, viewManager, chkTone]() {
-        MarinaComicStudio::addQImageAsNewLayer(viewManager, vp->renderLTLineart(960, 1080, chkTone->isChecked()), QStringLiteral("Lineart LT 3D"));
+    QObject::connect(btnLT, &QPushButton::clicked, dock, [dock, viewManager, chkTone, renderForCanvas]() {
+        if (!viewManager || !viewManager->image()) {
+            QMessageBox::information(dock, QStringLiteral("Extraer Lineart LT — Marina Studio"),
+                                     QStringLiteral("Abre o crea primero un lienzo para extraer Lineart LT."));
+            return;
+        }
+        MarinaComicStudio::addQImageAsNewLayer(viewManager, renderForCanvas(viewManager->image()->size(), true, chkTone->isChecked()),
+                                               QStringLiteral("Lineart LT 3D"));
     });
-    QObject::connect(btnPersp, &QPushButton::clicked, dock, [vp, viewManager]() {
+    QObject::connect(btnPersp, &QPushButton::clicked, dock, [dock, vp, viewManager]() {
+        if (!viewManager || !viewManager->image()) {
+            QMessageBox::information(dock, QStringLiteral("Regla de Perspectiva 3D — Marina Studio"),
+                                     QStringLiteral("Abre o crea primero un lienzo para crear reglas de perspectiva."));
+            return;
+        }
         vp->createPerspectiveRulerOnCanvas(viewManager);
     });
     QObject::connect(btnObj, &QPushButton::clicked, dock, [vp, syncAllUI]() {

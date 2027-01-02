@@ -670,10 +670,8 @@ extern "C" MAIN_EXPORT int MAIN_FN(int argc, char **argv)
             supportedWindowsVersion  = false;
             if (cfg.readEntry("WarnedAboutUnsupportedWindows", false)) {
                 QMessageBox::information(nullptr,
-                                         i18nc("@title:window", "Krita: Warning"),
-                                         i18n("You are running an unsupported version of Windows: %1.\n"
-                                              "This is not recommended. Do not report any bugs.\n"
-                                              "Please update to a supported version of Windows: Windows 7, 8, 8.1 or 10.", osVersion.name()));
+                                         QStringLiteral("Marina Studio: Aviso"),
+                                         QStringLiteral("Estás ejecutando una versión de Windows no compatible: %1.\nActualiza a Windows 10 u 11.").arg(osVersion.name()));
                 cfg.writeEntry("WarnedAboutUnsupportedWindows", true);
 
             }
@@ -693,13 +691,13 @@ extern "C" MAIN_EXPORT int MAIN_FN(int argc, char **argv)
                 } else if (!cfg.readEntry("WarnedAboutMissingWinTab", false)) {
                     if (KisTabletSupportWin8::isAvailable()) {
                         QMessageBox::information(nullptr,
-                                                 i18n("Krita Tablet Support"),
-                                                 i18n("Cannot load WinTab driver and no Windows Ink pen devices are found. If you have a drawing tablet, please make sure the tablet driver is properly installed."),
+                                                 QStringLiteral("Marina Studio — Soporte de Tableta"),
+                                                 QStringLiteral("No se pudo cargar el driver WinTab ni se detectaron dispositivos Windows Ink. Comprueba que el driver de tu tableta gráfica esté instalado."),
                                                  QMessageBox::Ok, QMessageBox::Ok);
                     } else {
                         QMessageBox::information(nullptr,
-                                                 i18n("Krita Tablet Support"),
-                                                 i18n("Cannot load WinTab driver. If you have a drawing tablet, please make sure the tablet driver is properly installed."),
+                                                 QStringLiteral("Marina Studio — Soporte de Tableta"),
+                                                 QStringLiteral("No se pudo cargar el driver WinTab. Comprueba que el driver de tu tableta gráfica esté instalado."),
                                                  QMessageBox::Ok, QMessageBox::Ok);
                     }
                     cfg.writeEntry("WarnedAboutMissingWinTab", true);

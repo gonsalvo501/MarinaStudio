@@ -110,7 +110,7 @@ void KisSplashScreen::updateSplashImage()
     QString customSplashPath = QCoreApplication::applicationDirPath() + QStringLiteral("/marinastudio_splash.png");
     QString splashName = QFile::exists(customSplashPath) ? customSplashPath : QStringLiteral(":/splash/0.png");
     const bool usingCustomSplash = QFile::exists(customSplashPath);
-    QString splashArtist = usingCustomSplash ? QString() : QStringLiteral("Tyson Tan");
+    QString splashArtist = QString();
     // TODO: Re-add the holiday splash...
 #if 0
     QDate currentDate = QDate::currentDate();
@@ -228,27 +228,14 @@ void KisSplashScreen::displayLinks(bool show) {
         QStringList lblLinksText;
         lblLinksText    << "<html>"
                         << "<head/>"
-                        << "<body><table style=\"width:100%\" cellpadding=\"30\"><tr><td>"
-                        << i18n("<p><span style=\" color:%1;\"><b>Using Krita</b></span></p>",color);
-
-#ifdef Q_OS_MACOS
-        // macOS store version should not contain external links containing donation buttons or forms
-        if (!KisMacosEntitlements().sandbox()) {
-#endif
-
-            lblLinksText    << i18n("<p><a href=\"https://krita.org/support-us/\"><span style=\" text-decoration: underline; color:%1;\">Support Krita's Development!</span></a></p>",color)
-                            << i18n("<p><a href=\"https://krita.org/\"><span style=\" text-decoration: underline; color:%1;\">Krita Website</span></a></p>",color);
-#ifdef Q_OS_MACOS
-        }
-#endif
-        lblLinksText    << i18n("<p><a href=\"https://docs.krita.org/en/user_manual/getting_started.html\"><span style=\" text-decoration: underline; color:%1;\">Getting Started</span></a></p>",color)
-                        << i18n("<p><a href=\"https://docs.krita.org/\"><span style=\" text-decoration: underline; color:%1;\">Manual</span></a></p>",color)
+                        << "<body><table style=\"width:100%\" cellpadding=\"24\"><tr><td>"
+                        << QStringLiteral("<p><span style=\" color:%1;\"><b>Marina Studio</b></span></p>").arg(color)
+                        << QStringLiteral("<p><a href=\"https://gonsalvo501.github.io/MarinaStudio/#primeros-pasos\"><span style=\" text-decoration: underline; color:%1;\">Primeros pasos</span></a></p>").arg(color)
+                        << QStringLiteral("<p><a href=\"https://gonsalvo501.github.io/MarinaStudio/\"><span style=\" text-decoration: underline; color:%1;\">Manual Oficial Completo</span></a></p>").arg(color)
                         << "</td><td>"
-                        << i18n("<p><span style=\" color:%1;\"><b>Coding Krita</b></span></p>",color)
-                        << i18n("<p><a href=\"https://krita-artists.org\"><span style=\" text-decoration: underline; color:%1;\">User Community</span></a></p>",color)
-                        << i18n("<p><a href=\"https://invent.kde.org/graphics/krita\"><span style=\" text-decoration: underline; color:%1;\">Source Code</span></a></p>",color)
-                        << i18n("<p><a href=\"https://api.kde.org/krita/html/classKrita.html\"><span style=\" text-decoration: underline; color:%1;\">Scripting API</span></a></p>",color)
-                        << i18n("<p><a href=\"https://scripting.krita.org/lessons/introduction\"><span style=\" text-decoration: underline; color:%1;\">Scripting School</span></a></p>",color)
+                        << QStringLiteral("<p><span style=\" color:%1;\"><b>Proyecto</b></span></p>").arg(color)
+                        << QStringLiteral("<p><a href=\"https://github.com/gonsalvo501/MarinaStudio\"><span style=\" text-decoration: underline; color:%1;\">Código Fuente (GitHub)</span></a></p>").arg(color)
+                        << QStringLiteral("<p><a href=\"https://github.com/gonsalvo501/MarinaStudio/releases\"><span style=\" text-decoration: underline; color:%1;\">Versiones y Novedades</span></a></p>").arg(color)
                         << "</td></tr></table></body>"
                         << "</html>";
 

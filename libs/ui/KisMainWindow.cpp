@@ -536,18 +536,15 @@ KisMainWindow::KisMainWindow(QUuid uuid)
         if (whatsThisAction) {
             actions->addAction(whatsThisAction->objectName(), whatsThisAction);
         }
-        if (reportBugAction) {
-            actions->addAction(reportBugAction->objectName(), reportBugAction);
-        }
         if (switchLanguageAction) {
             actions->addAction(switchLanguageAction->objectName(), switchLanguageAction);
         }
         if (aboutAppAction) {
+            aboutAppAction->setText(QStringLiteral("Acerca de Marina Studio"));
             actions->addAction(aboutAppAction->objectName(), aboutAppAction);
         }
-        if (aboutKdeAction) {
-            actions->addAction(aboutKdeAction->objectName(), aboutKdeAction);
-        }
+        Q_UNUSED(reportBugAction);
+        Q_UNUSED(aboutKdeAction);
 
         connect(d->helpMenu, SIGNAL(showAboutApplication()), SLOT(showAboutApplication()));
     }
@@ -2865,7 +2862,7 @@ void KisMainWindow::checkSanity()
     // print error if the lcms engine is not available
     if (!KoColorSpaceEngineRegistry::instance()->contains("icc")) {
         // need to wait 1 event since exiting here would not work.
-        m_errorMessage = i18n("The Krita LittleCMS color management plugin is not installed. Krita will quit now.");
+        m_errorMessage = QStringLiteral("El motor de gestión de color LittleCMS de Marina Studio no está instalado. Marina Studio se cerrará.");
         m_dieOnError = true;
         QTimer::singleShot(0, this, SLOT(showErrorAndDie()));
         return;
@@ -3115,7 +3112,7 @@ void KisMainWindow::initializeGeometry()
 
 void KisMainWindow::showManual()
 {
-    QDesktopServices::openUrl(QUrl("https://docs.krita.org"));
+    QDesktopServices::openUrl(QUrl(QStringLiteral("https://gonsalvo501.github.io/MarinaStudio/")));
 }
 
 void KisMainWindow::showDockerTitleBars(bool show)

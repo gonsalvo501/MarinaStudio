@@ -80,8 +80,24 @@ inline void installOrApplyCatalogAsset(const AssetCatalogItem &item, KisMainWind
     if (item.category == QLatin1String("Pinceles")) {
         auto *server = KisResourceServerProvider::instance()->paintOpPresetServer();
         if (!server) return;
+        // Pick a genuine matching base preset per brush family instead of blindly cloning whatever brush is active!
+        auto findPresetByHint = [server](const QStringList &hints) -> KisPaintOpPresetSP {
+            for (const QString &h : hints) {
+                for (int i = 0; i < server->resourceCount(); ++i) {
+                    KisPaintOpPresetSP r = server->resource(QString(), QString(), h);
+                    if (r) return r;
+                    break;
+                }
+            }
+            return KisPaintOpPresetSP();
+        };
         KisPaintOpPresetSP base;
-        if (vm && vm->canvasResourceProvider()) base = vm->canvasResourceProvider()->currentPreset();
+        if (item.id == QLatin1String("brush_gpen"))        base = findPresetByHint({QStringLiteral("c)_Ink-3_Gpen"), QStringLiteral("c)_Ink-4_Pen_Rough"), QStringLiteral("b)_Basic-5_Size_Opacity")});
+        else if (item.id == QLatin1String("brush_pencil")) base = findPresetByHint({QStringLiteral("c)_Pencil-2"), QStringLiteral("c)_Pencil-1_Hard"), QStringLiteral("b)_Basic-5_Size_Opacity")});
+        else if (item.id == QLatin1String("brush_water"))  base = findPresetByHint({QStringLiteral("f)_Dry_Roller"), QStringLiteral("e)_Marker_Details"), QStringLiteral("b)_Basic-5_Size_Opacity")});
+        else                                               base = findPresetByHint({QStringLiteral("c)_Ink-7_Brush_Rough"), QStringLiteral("c)_Ink-3_Gpen"), QStringLiteral("b)_Basic-5_Size_Opacity")});
+
+        if (!base && vm && vm->canvasResourceProvider()) base = vm->canvasResourceProvider()->currentPreset();
         if (!base && server->resourceCount() > 0) base = server->firstResource();
         if (!base) {
             QMessageBox::information(win, QStringLiteral("Marina Assets"), QStringLiteral("Abre un lienzo primero para instalar pinceles."));
@@ -154,8 +170,8 @@ inline void installOrApplyCatalogAsset(const AssetCatalogItem &item, KisMainWind
                 scan[x] = qRgba(n, n - 2, n - 6, 255);
             }
         }
-        MarinaComicStudio::addQImageAsNewLayer(vm, out, QStringLiteral("Papel Acuarela"), 140);
-        if (KisNodeSP active = vm->activeNode()) active->setCompositeOpId(COMPOSITE_MULT);
+        // Apply COMPOSITE_MULT directly to the NEW Paper Texture layer, never touching user's active layer!
+        MarinaComicStudio::addQImageAsNewLayer(vm, out, QStringLiteral("Papel Acuarela"), 140, COMPOSITE_MULT);
     } else if (item.id == QLatin1String("grad_sky") || item.id == QLatin1String("grad_sunset")) {
         QPainter p(&out);
         QLinearGradient g(0, 0, 0, sz.height());
@@ -272,17 +288,20 @@ inline QDockWidget *createAssetsHubDocker(KisMainWindow *win, KisViewManager *vi
     });
 
     root->onFilesDropped = [win, viewManager](const QStringList &paths) {
+        QStringList sutFiles;
         int copied = 0;
         const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/brushes");
         QDir().mkpath(appData);
         for (const QString &p : paths) {
             if (p.endsWith(QLatin1String(".sut"), Qt::CaseInsensitive)) {
-                MarinaSutImporter::importSutDialog(win, viewManager);
-                return;
+                sutFiles.append(p);
             } else {
                 const QString dst = appData + QLatin1Char('/') + QFileInfo(p).fileName();
                 if (QFile::copy(p, dst)) ++copied;
             }
+        }
+        if (!sutFiles.isEmpty()) {
+            MarinaSutImporter::importSutFiles(win, viewManager, sutFiles);
         }
         if (copied > 0) {
             QMessageBox::information(win, QStringLiteral("Marina Assets Hub"),

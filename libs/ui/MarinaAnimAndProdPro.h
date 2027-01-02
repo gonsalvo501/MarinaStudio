@@ -43,6 +43,7 @@
 #include <QPointF>
 #include <QProcess>
 #include <QPushButton>
+#include <QRandomGenerator>
 #include <QSet>
 #include <QSlider>
 #include <QSpinBox>
@@ -51,8 +52,10 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
+#include <QUuid>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <QtConcurrent>
 
 #include <KoCanvasResourceProvider.h>
 #include <KoColor.h>
@@ -61,6 +64,7 @@
 #include <kactioncollection.h>
 
 #include "KisMainWindow.h"
+#include "KisPart.h"
 #include "KisViewManager.h"
 #include "MarinaComicAndLayerPro.h"
 #include "flake/kis_shape_layer.h"
@@ -125,7 +129,10 @@ inline void openTimelapseDialog(KisMainWindow *win, KisViewManager *vm)
 {
     auto &st = timelapseState();
     if (st.folder.isEmpty()) {
-        st.folder = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + QStringLiteral("/marina_timelapse");
+        // Unique per-session subfolder prevents mixing stale frames from previous runs
+        st.folder = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+                  + QStringLiteral("/marina_timelapse_")
+                  + QUuid::createUuid().toString(QUuid::Id128).left(10);
         QDir().mkpath(st.folder);
     }
     if (!st.timer && win) {
@@ -134,20 +141,29 @@ inline void openTimelapseDialog(KisMainWindow *win, KisViewManager *vm)
         QPointer<KisViewManager> safeVm(vm);
         QObject::connect(st.timer, &QTimer::timeout, win, [safeVm]() {
             auto &s = timelapseState();
-            if (!s.recording || !safeVm || !safeVm->image() || !safeVm->image()->projection()) return;
-            QImage snap = safeVm->image()->projection()->convertToQImage(nullptr, safeVm->image()->bounds());
-            if (snap.isNull()) return;
-            snap = snap.scaled(1080, 1080, Qt::KeepAspectRatio, Qt::SmoothTransformation)
-                       .convertToFormat(QImage::Format_RGB888);
-            const qsizetype bytesToHash = std::min(snap.sizeInBytes(), static_cast<qsizetype>(65536));
+            KisMainWindow *curWin = KisPart::instance() ? KisPart::instance()->currentMainwindow() : nullptr;
+            KisViewManager *activeVm = (curWin && curWin->viewManager()) ? curWin->viewManager() : safeVm.data();
+            if (!s.recording || !activeVm || !activeVm->image() || !activeVm->image()->projection()) return;
+            QImage fullSnap = activeVm->image()->projection()->convertToQImage(nullptr, activeVm->image()->bounds());
+            if (fullSnap.isNull()) return;
+
+            // Hash a FULL 128x128 RGB888 downscale (49KB = covers 100% of the canvas reliably!)
+            QImage thumb = fullSnap.scaled(128, 128, Qt::IgnoreAspectRatio, Qt::FastTransformation)
+                                   .convertToFormat(QImage::Format_RGB888);
             QByteArray hash = QCryptographicHash::hash(
-                QByteArray::fromRawData(reinterpret_cast<const char *>(snap.constBits()),
-                                        static_cast<int>(bytesToHash)),
+                QByteArray::fromRawData(reinterpret_cast<const char *>(thumb.constBits()),
+                                        static_cast<int>(thumb.sizeInBytes())),
                 QCryptographicHash::Md5);
             if (hash == s.lastHash) return; // Skip idle identical frames
             s.lastHash = hash;
-            ++s.frameCount;
-            snap.save(QStringLiteral("%1/tl_%2.png").arg(s.folder).arg(s.frameCount, 5, 10, QLatin1Char('0')), "PNG");
+            const int frameIdx = ++s.frameCount;
+            const QString outFile = QStringLiteral("%1/tl_%2.png").arg(s.folder).arg(frameIdx, 5, 10, QLatin1Char('0'));
+            // Offload heavy 1080p scale + PNG encode off the UI thread so drawing never stutters!
+            QtConcurrent::run([fullSnap, outFile]() {
+                QImage hd = fullSnap.scaled(1080, 1080, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+                                    .convertToFormat(QImage::Format_RGB888);
+                hd.save(outFile, "PNG");
+            });
         });
     }
 
@@ -516,9 +532,10 @@ inline void openLightTableDialog(KisMainWindow *win, KisViewManager *vm)
             for (int y = 0; y < q.height(); ++y) {
                 QRgb *row = reinterpret_cast<QRgb *>(q.scanLine(y));
                 for (int x = 0; x < q.width(); ++x) {
+                    const int al = qAlpha(row[x]);
                     const int lum = qGray(row[x]);
-                    if (lum > 240) row[x] = 0;
-                    else row[x] = qRgba(tint.red(), tint.green(), tint.blue(), std::min(150, 255 - lum));
+                    if (al < 20 || lum > 240) row[x] = 0;
+                    else row[x] = qRgba(tint.red(), tint.green(), tint.blue(), std::min(150, ((255 - lum) * al) / 255));
                 }
             }
             return q;
@@ -863,40 +880,65 @@ inline bool toggleSimpleMinimalistMode(KisMainWindow *win, const std::function<v
 
 inline void openMobileCompanionServerDialog(KisMainWindow *win, KisViewManager *vm)
 {
+    Q_UNUSED(vm);
     static QPointer<QTcpServer> srv;
-    QPointer<KisMainWindow> safeWin(win);
-    QPointer<KisViewManager> safeVm(vm);
+    static QString sessionPin;
+    if (sessionPin.isEmpty()) {
+        sessionPin = QStringLiteral("%1").arg(QRandomGenerator::global()->bounded(100000, 999999));
+    }
 
     if (!srv && win) {
-        srv = new QTcpServer(win);
-        QObject::connect(srv, &QTcpServer::newConnection, win, [safeWin, safeVm]() {
+        srv = new QTcpServer(qApp);
+        QObject::connect(srv, &QTcpServer::newConnection, srv, []() {
             if (!srv) return;
             while (QTcpSocket *sock = srv->nextPendingConnection()) {
-                QObject::connect(sock, &QTcpSocket::readyRead, sock, [sock, safeWin, safeVm]() {
-                    const QByteArray req = sock->readAll();
-                    auto trig = [safeWin](const QString &act) {
-                        if (safeWin && safeWin->actionCollection()) {
-                            if (QAction *a = safeWin->actionCollection()->action(act)) a->trigger();
+                auto *rxBuf = new QByteArray();
+                QObject::connect(sock, &QTcpSocket::destroyed, [rxBuf]() { delete rxBuf; });
+                QObject::connect(sock, &QTcpSocket::readyRead, sock, [sock, rxBuf]() {
+                    rxBuf->append(sock->readAll());
+                    if (!rxBuf->contains("\r\n\r\n") && rxBuf->size() < 4096) return;
+
+                    const QByteArray req = *rxBuf;
+                    rxBuf->clear();
+                    const int lineEnd = req.indexOf("\r\n");
+                    const QByteArray reqLine = (lineEnd > 0) ? req.left(lineEnd) : req;
+                    const QByteArray tokenHeader = QByteArray("X-Marina-Token: ") + sessionPin.toLatin1();
+                    const QByteArray tokenQuery  = QByteArray("token=") + sessionPin.toLatin1();
+                    const bool authOk = req.contains(tokenHeader) || reqLine.contains(tokenQuery);
+
+                    if (!authOk) {
+                        sock->write("HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\nPIN de Marina Studio requerido.");
+                        sock->disconnectFromHost();
+                        return;
+                    }
+
+                    // Always route commands to the currently active Marina Studio window (supports multi-window!)
+                    KisMainWindow *curWin = KisPart::instance() ? KisPart::instance()->currentMainwindow() : nullptr;
+                    KisViewManager *curVm = curWin ? curWin->viewManager() : nullptr;
+                    auto trig = [curWin](const QString &act) {
+                        if (curWin && curWin->actionCollection()) {
+                            if (QAction *a = curWin->actionCollection()->action(act)) a->trigger();
                         }
                     };
+
                     bool isApi = true;
-                    if (req.startsWith("GET /cmd/undo"))         trig(QStringLiteral("edit_undo"));
-                    else if (req.startsWith("GET /cmd/redo"))    trig(QStringLiteral("edit_redo"));
-                    else if (req.startsWith("GET /cmd/flip"))    trig(QStringLiteral("mirror_canvas"));
-                    else if (req.startsWith("GET /cmd/save"))    trig(QStringLiteral("file_save"));
-                    else if (req.startsWith("GET /cmd/brush"))   KoToolManager::instance()->switchToolRequested(QStringLiteral("KritaShape/KisToolBrush"));
-                    else if (req.startsWith("GET /cmd/erase"))   trig(QStringLiteral("erase_action"));
-                    else if (req.startsWith("GET /cmd/pick"))    KoToolManager::instance()->switchToolRequested(QStringLiteral("KritaSelected/KisToolColorSampler"));
-                    else if (req.startsWith("GET /cmd/zoomin"))  trig(QStringLiteral("view_zoom_in"));
-                    else if (req.startsWith("GET /cmd/zoomout")) trig(QStringLiteral("view_zoom_out"));
-                    else if (req.startsWith("GET /size/") && safeVm && safeVm->canvasResourceProvider()) {
-                        const int sp = req.indexOf(' ', 10);
-                        const double sz = QString::fromLatin1(req.mid(10, sp > 10 ? sp - 10 : 4)).toDouble();
-                        if (sz >= 1.0 && sz <= 1000.0) safeVm->canvasResourceProvider()->setSize(sz);
-                    } else if (req.startsWith("GET /color/") && safeVm && safeVm->canvasResourceProvider()) {
-                        const QString hex = QString::fromLatin1(req.mid(11, 6));
+                    if (reqLine.startsWith("POST /cmd/undo"))         trig(QStringLiteral("edit_undo"));
+                    else if (reqLine.startsWith("POST /cmd/redo"))    trig(QStringLiteral("edit_redo"));
+                    else if (reqLine.startsWith("POST /cmd/flip"))    trig(QStringLiteral("mirror_canvas"));
+                    else if (reqLine.startsWith("POST /cmd/save"))    trig(QStringLiteral("file_save"));
+                    else if (reqLine.startsWith("POST /cmd/brush"))   KoToolManager::instance()->switchToolRequested(QStringLiteral("KritaShape/KisToolBrush"));
+                    else if (reqLine.startsWith("POST /cmd/erase"))   trig(QStringLiteral("erase_action"));
+                    else if (reqLine.startsWith("POST /cmd/pick"))    KoToolManager::instance()->switchToolRequested(QStringLiteral("KritaSelected/KisToolColorSampler"));
+                    else if (reqLine.startsWith("POST /cmd/zoomin"))  trig(QStringLiteral("view_zoom_in"));
+                    else if (reqLine.startsWith("POST /cmd/zoomout")) trig(QStringLiteral("view_zoom_out"));
+                    else if (reqLine.startsWith("POST /size/") && curVm && curVm->canvasResourceProvider()) {
+                        const int sp = reqLine.indexOf(' ', 11);
+                        const double sz = QString::fromLatin1(reqLine.mid(11, sp > 11 ? sp - 11 : 4)).toDouble();
+                        if (sz >= 1.0 && sz <= 1000.0) curVm->canvasResourceProvider()->setSize(sz);
+                    } else if (reqLine.startsWith("POST /color/") && curVm && curVm->canvasResourceProvider()) {
+                        const QString hex = QString::fromLatin1(reqLine.mid(12, 6));
                         QColor c(QStringLiteral("#") + hex);
-                        if (c.isValid()) safeVm->canvasResourceProvider()->setFGColor(KoColor(c, KoColorSpaceRegistry::instance()->rgb8()));
+                        if (c.isValid()) curVm->canvasResourceProvider()->setFGColor(KoColor(c, KoColorSpaceRegistry::instance()->rgb8()));
                     } else {
                         isApi = false;
                     }
@@ -911,15 +953,16 @@ inline void openMobileCompanionServerDialog(KisMainWindow *win, KisViewManager *
                             ".g{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:420px;margin:auto}"
                             "button{padding:18px;font-size:16px;font-weight:600;border-radius:10px;border:1px solid #3c4658;background:#262c38;color:#fff}"
                             "button:active{background:#3a608a}input[type=range]{width:85%;max-width:360px}</style></head><body>"
-                            "<h2>Marina Studio — Modo Compañero</h2><div class=g>"
-                            "<button onclick=\"fetch('/cmd/undo')\">↶ Deshacer</button><button onclick=\"fetch('/cmd/redo')\">↷ Rehacer</button>"
-                            "<button onclick=\"fetch('/cmd/brush')\">✏ Pincel</button><button onclick=\"fetch('/cmd/erase')\">⌫ Borrador</button>"
-                            "<button onclick=\"fetch('/cmd/pick')\">💧 Cuentagotas</button><button onclick=\"fetch('/cmd/flip')\">⇄ Voltear Lienzo</button>"
-                            "<button onclick=\"fetch('/cmd/zoomin')\">＋ Zoom +</button><button onclick=\"fetch('/cmd/zoomout')\">－ Zoom -</button>"
-                            "<button onclick=\"fetch('/cmd/save')\" style='grid-column:span 2;background:#2f7d4b'>💾 Guardar Proyecto</button>"
+                            "<h2>Marina Studio — Modo Compañero</h2><script>const T='" + sessionPin.toLatin1() + "';"
+                            "function go(u){fetch(u,{method:'POST',headers:{'X-Marina-Token':T}});}</script><div class=g>"
+                            "<button onclick=\"go('/cmd/undo')\">↶ Deshacer</button><button onclick=\"go('/cmd/redo')\">↷ Rehacer</button>"
+                            "<button onclick=\"go('/cmd/brush')\">✏ Pincel</button><button onclick=\"go('/cmd/erase')\">⌫ Borrador</button>"
+                            "<button onclick=\"go('/cmd/pick')\">💧 Cuentagotas</button><button onclick=\"go('/cmd/flip')\">⇄ Voltear Lienzo</button>"
+                            "<button onclick=\"go('/cmd/zoomin')\">＋ Zoom +</button><button onclick=\"go('/cmd/zoomout')\">－ Zoom -</button>"
+                            "<button onclick=\"go('/cmd/save')\" style='grid-column:span 2;background:#2f7d4b'>💾 Guardar Proyecto</button>"
                             "</div><p>Tamaño Pincel: <span id=sv>20</span> px<br>"
-                            "<input type=range min=2 max=300 value=20 oninput=\"sv.textContent=this.value;fetch('/size/'+this.value)\"></p>"
-                            "<p>Color activo: <input type=color value='#3a608a' onchange=\"fetch('/color/'+this.value.slice(1))\"></p></body></html>";
+                            "<input type=range min=2 max=300 value=20 oninput=\"sv.textContent=this.value;go('/size/'+this.value)\"></p>"
+                            "<p>Color activo: <input type=color value='#3a608a' onchange=\"go('/color/'+this.value.slice(1))\"></p></body></html>";
                         sock->write(html);
                     }
                     sock->disconnectFromHost();
@@ -942,12 +985,12 @@ inline void openMobileCompanionServerDialog(KisMainWindow *win, KisViewManager *
     }
 
     QDialog dlg(win);
-    dlg.setWindowTitle(QStringLiteral("Modo Compañero Wi-Fi — Marina Studio"));
-    dlg.setMinimumWidth(420);
+    dlg.setWindowTitle(QStringLiteral("Modo Compañero Wi-Fi (Protegido con PIN) — Marina Studio"));
+    dlg.setMinimumWidth(450);
     auto *lay = new QVBoxLayout(&dlg);
     auto *lbl = new QLabel(
         (srv && srv->isListening())
-            ? QStringLiteral("Servidor táctil ACTIVO en tu red Wi-Fi.\n\nAbre esta URL en tu móvil o tablet:\nhttp://%1:8787\n\nControla Deshacer/Rehacer, Pincel, Borrador, Cuentagotas, Voltear, Zoom, Tamaño de pincel, Color y Guardar.").arg(lanIp)
+            ? QStringLiteral("Servidor táctil ACTIVO y protegido con PIN de sesión.\n\nAbre esta URL exacta en tu móvil o tablet:\nhttp://%1:8787/?token=%2\n\n(Todas las acciones usan POST + token PIN de 6 dígitos para evitar accesos no autorizados en la red local.)").arg(lanIp, sessionPin)
             : QStringLiteral("No se pudo iniciar el servidor en el puerto 8787 (puede estar ocupado por otra app)."),
         &dlg);
     lbl->setWordWrap(true);

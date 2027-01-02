@@ -14,6 +14,7 @@
 #define MARINASTUDIO_UI_H
 
 #include <cmath>
+#include <memory>
 #include <QAction>
 #include <QApplication>
 #include <QColor>
@@ -39,6 +40,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
+#include <QPointer>
 #include <QPushButton>
 #include <QScreen>
 #include <QRect>
@@ -51,6 +53,7 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -91,20 +94,6 @@ QMainWindow, QWidget {
     background-color: #2b2b2b;
     color: #d4d4d4;
     font-size: 11px;
-}
-QTabBar::tab {
-    background: #23262d;
-    color: #b8c2d0;
-    padding: 3px 6px;
-    margin-right: 1px;
-    border-top-left-radius: 3px;
-    border-top-right-radius: 3px;
-    font-size: 11px;
-}
-QTabBar::tab:selected {
-    background: #353b47;
-    color: #ffffff;
-    font-weight: 600;
 }
 QMainWindow::separator {
     background-color: #161616;
@@ -254,25 +243,11 @@ QStatusBar {
 inline QString lightStyleSheet()
 {
     return QStringLiteral(R"(
-/* Marina Studio Light Clip Studio Paint Theme */
+/* Marina Studio Light Clip Studio Paint Theme (Complete) */
 QMainWindow, QWidget {
-    background-color: #d8d8d8;
+    background-color: #dcdcdc;
     color: #1e1e1e;
     font-size: 11px;
-}
-QTabBar::tab {
-    background: #23262d;
-    color: #b8c2d0;
-    padding: 3px 6px;
-    margin-right: 1px;
-    border-top-left-radius: 3px;
-    border-top-right-radius: 3px;
-    font-size: 11px;
-}
-QTabBar::tab:selected {
-    background: #353b47;
-    color: #ffffff;
-    font-weight: 600;
 }
 QMainWindow::separator {
     background-color: #b0b0b0;
@@ -296,13 +271,20 @@ QTabBar::tab {
     color: #333333;
     border: 1px solid #a4a4a4;
     border-bottom: none;
-    padding: 3px 8px;
+    border-top-left-radius: 3px;
+    border-top-right-radius: 3px;
+    padding: 3px 7px;
+    margin-right: 1px;
     font-size: 10px;
 }
 QTabBar::tab:selected {
-    background-color: #e4e4e4;
+    background-color: #eaeaea;
     color: #000000;
+    font-weight: 600;
     border-top: 2px solid #2f78c4;
+}
+QTabBar::tab:hover:!selected {
+    background-color: #d4d4d4;
 }
 QToolBar {
     background-color: #cfcfcf;
@@ -320,10 +302,31 @@ QToolBar QToolButton, QPushButton {
 QToolBar QToolButton:hover, QPushButton:hover {
     background-color: #f0f0f0;
 }
-QToolBar QToolButton:checked, QPushButton:checked {
+QToolBar QToolButton:checked, QPushButton:checked, QPushButton:pressed {
     background-color: #2f78c4;
     border-color: #215b98;
     color: #ffffff;
+}
+QMenuBar {
+    background-color: #d2d2d2;
+    color: #1e1e1e;
+    border-bottom: 1px solid #a6a6a6;
+}
+QMenuBar::item:selected, QMenu::item:selected {
+    background-color: #2f78c4;
+    color: #ffffff;
+}
+QMenu {
+    background-color: #ececec;
+    color: #1e1e1e;
+    border: 1px solid #a4a4a4;
+}
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QListWidget, QPlainTextEdit {
+    background-color: #f6f6f6;
+    color: #1a1a1a;
+    border: 1px solid #a4a4a4;
+    border-radius: 2px;
+    padding: 1px 4px;
 }
 QSlider::groove:horizontal {
     height: 6px;
@@ -341,6 +344,29 @@ QSlider::handle:horizontal {
     height: 11px;
     margin: -3px 0;
     border-radius: 5px;
+}
+QScrollBar:vertical {
+    background: #d0d0d0;
+    width: 8px;
+}
+QScrollBar::handle:vertical {
+    background: #9a9a9a;
+    min-height: 20px;
+    border-radius: 3px;
+}
+QScrollBar:horizontal {
+    background: #d0d0d0;
+    height: 8px;
+}
+QScrollBar::handle:horizontal {
+    background: #9a9a9a;
+    min-width: 20px;
+    border-radius: 3px;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    height: 0px;
+    width: 0px;
 }
 QStatusBar {
     background-color: #c8c8c8;
@@ -433,17 +459,18 @@ inline QDockWidget *createBrushSizeDocker(KisMainWindow *win, KisViewManager *vi
         400, 500, 700, 800, 1000
     };
 
-    auto *buttons = new QList<BrushSizeCircleButton *>();
+    auto buttons = std::make_shared<QList<BrushSizeCircleButton *>>();
+    QPointer<KisViewManager> safeVm(viewManager);
     for (int i = 0; i < sizes.size(); ++i) {
         auto *btn = new BrushSizeCircleButton(sizes[i], gridHost);
         buttons->append(btn);
         grid->addWidget(btn, i / 5, i % 5);
-        QObject::connect(btn, &QPushButton::clicked, dock, [btn, buttons, viewManager]() {
+        QObject::connect(btn, &QPushButton::clicked, dock, [btn, buttons, safeVm]() {
             for (BrushSizeCircleButton *other : *buttons) {
                 other->setChecked(other == btn);
             }
-            if (viewManager && viewManager->canvasResourceProvider()) {
-                viewManager->canvasResourceProvider()->setSize(btn->sizePx());
+            if (safeVm && safeVm->canvasResourceProvider()) {
+                safeVm->canvasResourceProvider()->setSize(btn->sizePx());
             }
         });
     }
@@ -498,35 +525,36 @@ inline QDockWidget *createToolSlidersDocker(KisMainWindow *win, KisViewManager *
     rowOp->addWidget(opSlider, 1);
     layout->addLayout(rowOp);
 
-    auto *syncing = new bool(false);
+    auto syncing = std::make_shared<bool>(false);
+    QPointer<KisViewManager> safeVm(viewManager);
 
-    QObject::connect(sizeSlider, &QSlider::valueChanged, dock, [sizeLbl, viewManager, syncing](int v) {
+    QObject::connect(sizeSlider, &QSlider::valueChanged, dock, [sizeLbl, safeVm, syncing](int v) {
         sizeLbl->setText(QString::number(v) + QStringLiteral("\npx"));
-        if (!*syncing && viewManager && viewManager->canvasResourceProvider()) {
-            viewManager->canvasResourceProvider()->setSize(static_cast<qreal>(v));
+        if (!*syncing && safeVm && safeVm->canvasResourceProvider()) {
+            safeVm->canvasResourceProvider()->setSize(static_cast<qreal>(v));
         }
     });
 
-    QObject::connect(opSlider, &QSlider::valueChanged, dock, [opLbl, viewManager, syncing](int v) {
+    QObject::connect(opSlider, &QSlider::valueChanged, dock, [opLbl, safeVm, syncing](int v) {
         opLbl->setText(QString::number(v) + QStringLiteral("\n%"));
-        if (!*syncing && viewManager && viewManager->canvasResourceProvider()) {
-            viewManager->canvasResourceProvider()->setOpacity(v / 100.0);
+        if (!*syncing && safeVm && safeVm->canvasResourceProvider()) {
+            safeVm->canvasResourceProvider()->setOpacity(v / 100.0);
         }
     });
 
     auto *syncTimer = new QTimer(dock);
     syncTimer->setInterval(350);
-    QObject::connect(syncTimer, &QTimer::timeout, dock, [viewManager, sizeSlider, sizeLbl, opSlider, opLbl, syncing]() {
-        if (!viewManager || !viewManager->canvasResourceProvider()) {
+    QObject::connect(syncTimer, &QTimer::timeout, dock, [safeVm, sizeSlider, sizeLbl, opSlider, opLbl, syncing]() {
+        if (!safeVm || !safeVm->canvasResourceProvider()) {
             return;
         }
         *syncing = true;
-        const int sz = std::max(1, std::min(500, static_cast<int>(std::round(viewManager->canvasResourceProvider()->size()))));
+        const int sz = std::max(1, std::min(500, static_cast<int>(std::round(safeVm->canvasResourceProvider()->size()))));
         if (sizeSlider->value() != sz) {
             sizeSlider->setValue(sz);
             sizeLbl->setText(QString::number(sz) + QStringLiteral("\npx"));
         }
-        const int op = std::max(1, std::min(100, static_cast<int>(std::round(viewManager->canvasResourceProvider()->opacity() * 100.0))));
+        const int op = std::max(1, std::min(100, static_cast<int>(std::round(safeVm->canvasResourceProvider()->opacity() * 100.0))));
         if (opSlider->value() != op) {
             opSlider->setValue(op);
             opLbl->setText(QString::number(op) + QStringLiteral("\n%"));
@@ -784,13 +812,16 @@ inline void installSelectionLauncher(KisMainWindow *win, KisViewManager *viewMan
 
     auto *selTimer = new QTimer(win);
     selTimer->setInterval(250);
-    QObject::connect(selTimer, &QTimer::timeout, win, [win, viewManager, bar]() {
-        KisSelectionSP sel = viewManager->selection();
+    QPointer<KisMainWindow> safeWin(win);
+    QPointer<KisViewManager> safeVm(viewManager);
+    QObject::connect(selTimer, &QTimer::timeout, win, [safeWin, safeVm, bar]() {
+        if (!safeWin || !safeVm) return;
+        KisSelectionSP sel = safeVm->selection();
         const bool hasSelection = sel && !sel->selectedRect().isEmpty();
         if (hasSelection) {
             bar->adjustSize();
-            const int x = (win->width() - bar->width()) / 2;
-            const int y = win->height() - bar->height() - 42;
+            const int x = (safeWin->width() - bar->width()) / 2;
+            const int y = safeWin->height() - bar->height() - 42;
             bar->move(std::max(10, x), std::max(60, y));
             if (!bar->isVisible()) {
                 bar->show();
@@ -1126,13 +1157,14 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     // Force window cleanly inside available screen bounds (never cut off on any edge)
     win->setGeometry(avail);
     win->showMaximized();
-    QTimer::singleShot(60, win, [win, avail]() {
-        if (!win) return;
-        if (win->width() > avail.width() || win->height() > avail.height() ||
-            win->x() < avail.x() || win->y() < avail.y()) {
-            win->showNormal();
-            win->setGeometry(avail);
-            win->showMaximized();
+    QPointer<KisMainWindow> safeWinLayout(win);
+    QTimer::singleShot(60, win, [safeWinLayout, avail]() {
+        if (!safeWinLayout) return;
+        if (safeWinLayout->width() > avail.width() || safeWinLayout->height() > avail.height() ||
+            safeWinLayout->x() < avail.x() || safeWinLayout->y() < avail.y()) {
+            safeWinLayout->showNormal();
+            safeWinLayout->setGeometry(avail);
+            safeWinLayout->showMaximized();
         }
     });
 }
@@ -1263,6 +1295,7 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     bar->setIconSize(QSize(18, 18));
     bar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
+    // Compact Command Bar (rotation/mirror live in bottom canvas bar so top bar NEVER overflows at 1366-1536px!)
     KisKActionCollection *ac = viewManager ? viewManager->actionCollection() : nullptr;
     const QStringList actionIds = {
         QStringLiteral("file_new"),
@@ -1278,13 +1311,7 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
         QStringLiteral("KritaFill/KisToolFill"),
         QStringLiteral("KritaSelected/KisToolColorSampler"),
         QStringLiteral("KisToolTransform"),
-        QStringLiteral("deselect"),
-        QString(),
-        QStringLiteral("mirror_canvas"),
-        QStringLiteral("rotate_canvas_left"),
-        QStringLiteral("rotate_canvas_right"),
-        QStringLiteral("reset_canvas_rotation"),
-        QStringLiteral("view_ruler")
+        QStringLiteral("deselect")
     };
 
     if (ac) {
@@ -1331,89 +1358,102 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     });
     bar->addAction(sutBtn);
 
-    // Marina Pro Studio Tools dropdown menu button (keeps top bar clean!)
+    // Organized Marina Pro EX dropdown with 5 clean submenus (never overflows screen vertically!)
     auto *proMenu = new QMenu(QStringLiteral("Pro EX"), win);
-    QObject::connect(proMenu->addAction(QStringLiteral("✦ Entintado Vectorial Directo en Lienzo (Presión + Intersección)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaVectorLineart::toggleDirectCanvasVectorOverlay(win, viewManager);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Vector Lineart (Ventana Completa)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaVectorLineart::openVectorLineartDialog(win, viewManager);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Sombreado Automático (Shading Assist)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaProTools::openShadingAssistDialog(win, viewManager);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Coloreado Automático Pro (Trazos Guía + Volumen)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaColorizePro::openHintColorizeDialog(win, viewManager);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Pincel de Cinta (Ribbon: Cadena/Encaje/Cremallera/PNG)")), &QAction::triggered, win, [win, viewManager]() {
+
+    auto *mDraw = proMenu->addMenu(QStringLiteral("Dibujo, Color y Deformación"));
+    QObject::connect(mDraw->addAction(QStringLiteral("Pincel de Cinta (Cadena / Encaje / Cremallera / PNG)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaDrawPro::openRibbonBrushDialog(win, viewManager);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Close & Fill (Lazo Inteligente Anti-Desbordamiento)")), &QAction::triggered, win, [win, viewManager]() {
+    QObject::connect(mDraw->addAction(QStringLiteral("Close & Fill (Lazo Inteligente + Cierre de Huecos)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaDrawPro::openCloseAndFillLassoDialog(win, viewManager);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Rellenar Micro-Huecos sin Pintar (1 Clic)")), &QAction::triggered, win, [win, viewManager]() {
+    QObject::connect(mDraw->addAction(QStringLiteral("Rellenar Micro-Huecos sin Pintar (1 Clic)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaDrawPro::applyPaintUnfilledMicroGaps(win, viewManager);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Efecto Borde de Acuarela (En Vivo)")), &QAction::triggered, win, [win, viewManager]() {
+    QObject::connect(mDraw->addAction(QStringLiteral("Efecto Borde de Acuarela (Capa Multiplicar)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaDrawPro::applyWatercolorEdgeEffect(win, viewManager);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Globo Inteligente (Texto + Manga Vertical)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaSmartBalloonsCam::openSmartBalloonDialog(win, viewManager);
+    mDraw->addSeparator();
+    QObject::connect(mDraw->addAction(QStringLiteral("Coloreado Automático Pro (Trazos Guía + Volumen)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaColorizePro::openHintColorizeDialog(win, viewManager);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Cuchilla de Viñetas Diagonal (Divide Frame Border)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaComicEditorial::openPanelKnifeDialog(win, viewManager);
+    QObject::connect(mDraw->addAction(QStringLiteral("Sombreado Automático (Shading Assist)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaProTools::openShadingAssistDialog(win, viewManager);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Guion de Página → Globos Automáticos")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaComicEditorial::openStoryScriptImporterDialog(win, viewManager);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Reglas Avanzadas (1/2/3 Puntos, Ojo de Pez, Paralelas, Spline)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaRulersPro::openRulersProDialog(win, viewManager);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Deformación de Marioneta / Licuar Multicapa")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaProTools::openPuppetWarpDialog(win, viewManager);
-    });
-    proMenu->addSeparator();
-    QObject::connect(proMenu->addAction(QStringLiteral("Gestor Multipágina Cómic / Manga EX")), &QAction::triggered, win, [win]() {
-        MarinaProTools::openMultipageManagerDialog(win);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Cámara 2D Animada en Vivo (Curvas Bézier + MP4)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaSmartBalloonsCam::openLive2DCameraDialog(win, viewManager);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Hoja de Exposición (Xsheet) y Exportar MP4/GIF")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaProTools::openAnimationProDialog(win, viewManager);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Mesa de Luz de Animación (Light Table)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaAnimProdPro::openLightTableDialog(win, viewManager);
-    });
-    proMenu->addSeparator();
-    QObject::connect(proMenu->addAction(QStringLiteral("Grabación Timelapse Automática (MP4 15s/30s/60s)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaAnimProdPro::openTimelapseDialog(win, viewManager);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Color Match CIE Lab (Copiar Paleta / Atmósfera)")), &QAction::triggered, win, [win, viewManager]() {
+    QObject::connect(mDraw->addAction(QStringLiteral("Color Match CIE L*a*b* (Copiar Paleta / Atmósfera)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaAnimProdPro::openColorMatchDialog(win, viewManager);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Buscador y Filtro de Capas (Search Layer)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaAnimProdPro::openSearchLayerDialog(win, viewManager);
-    });
-    QObject::connect(proMenu->addAction(QStringLiteral("Licuar 4 Modos / Malla Configurable (3×3 a 10×10)")), &QAction::triggered, win, [win, viewManager]() {
+    mDraw->addSeparator();
+    QObject::connect(mDraw->addAction(QStringLiteral("Licuar 4 Modos / Malla Configurable (3×3 a 10×10)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaAnimProdPro::openLiquifyAndMeshProDialog(win, viewManager);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Alternar Modo Simple (Interfaz Minimalista)")), &QAction::triggered, win, [win, viewManager, animBtn]() {
+    QObject::connect(mDraw->addAction(QStringLiteral("Deformación de Marioneta (Puppet Warp Multicapa)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaProTools::openPuppetWarpDialog(win, viewManager);
+    });
+
+    auto *mVec = proMenu->addMenu(QStringLiteral("Entintado Vectorial y Reglas"));
+    QObject::connect(mVec->addAction(QStringLiteral("✦ Entintado Vectorial Directo en Lienzo (Presión + Intersección)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaVectorLineart::toggleDirectCanvasVectorOverlay(win, viewManager);
+    });
+    QObject::connect(mVec->addAction(QStringLiteral("Vector Lineart (Ventana Completa)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaVectorLineart::openVectorLineartDialog(win, viewManager);
+    });
+    mVec->addSeparator();
+    QObject::connect(mVec->addAction(QStringLiteral("Reglas Avanzadas (1/2/3 Puntos, Ojo de Pez, Paralelas, Spline)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaRulersPro::openRulersProDialog(win, viewManager);
+    });
+
+    auto *mComic = proMenu->addMenu(QStringLiteral("Cómic / Manga Editorial EX"));
+    QObject::connect(mComic->addAction(QStringLiteral("Cuchilla de Viñetas Diagonal (Divide Frame Border)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaComicEditorial::openPanelKnifeDialog(win, viewManager);
+    });
+    QObject::connect(mComic->addAction(QStringLiteral("Globo Inteligente (Texto + Manga Vertical)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaSmartBalloonsCam::openSmartBalloonDialog(win, viewManager);
+    });
+    QObject::connect(mComic->addAction(QStringLiteral("Guion de Página → Globos Automáticos")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaComicEditorial::openStoryScriptImporterDialog(win, viewManager);
+    });
+    QObject::connect(mComic->addAction(QStringLiteral("Trama Manga No Destructiva (Live Tone)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaLiveTone::openLiveToneDialog(win, viewManager);
+    });
+    QObject::connect(mComic->addAction(QStringLiteral("Gestor Rápido de Archivos .kra (Tomo)")), &QAction::triggered, win, [win]() {
+        MarinaProTools::openMultipageManagerDialog(win);
+    });
+
+    auto *mAnim = proMenu->addMenu(QStringLiteral("Animación 2D EX"));
+    QObject::connect(mAnim->addAction(QStringLiteral("Cámara 2D Animada en Vivo (Curvas Bézier + MP4)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaSmartBalloonsCam::openLive2DCameraDialog(win, viewManager);
+    });
+    QObject::connect(mAnim->addAction(QStringLiteral("Hoja de Exposición (Xsheet) y Exportar MP4/GIF")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaProTools::openAnimationProDialog(win, viewManager);
+    });
+    QObject::connect(mAnim->addAction(QStringLiteral("Mesa de Luz de Animación (Light Table)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaAnimProdPro::openLightTableDialog(win, viewManager);
+    });
+
+    auto *mProd = proMenu->addMenu(QStringLiteral("Productividad y Estudio"));
+    QObject::connect(mProd->addAction(QStringLiteral("Grabación Timelapse Automática (MP4 15s/30s/60s)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaAnimProdPro::openTimelapseDialog(win, viewManager);
+    });
+    QObject::connect(mProd->addAction(QStringLiteral("Buscador y Filtro de Capas (Search Layer)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaAnimProdPro::openSearchLayerDialog(win, viewManager);
+    });
+    QObject::connect(mProd->addAction(QStringLiteral("Alternar Modo Simple (Interfaz Minimalista)")), &QAction::triggered, win, [win, viewManager, animBtn]() {
         MarinaAnimProdPro::toggleSimpleMinimalistMode(win, [win, viewManager, animBtn]() {
             applyCspLayout(win, viewManager, animBtn && animBtn->isChecked());
         });
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Modo Compañero Móvil Wi-Fi (Control Táctil)")), &QAction::triggered, win, [win, viewManager]() {
+    QObject::connect(mProd->addAction(QStringLiteral("Modo Compañero Móvil Wi-Fi (Control Táctil + PIN)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaAnimProdPro::openMobileCompanionServerDialog(win, viewManager);
     });
 
-    auto *proAction = new QAction(QStringLiteral("Pro EX ▾"), bar);
-    proAction->setMenu(proMenu);
-    proAction->setToolTip(QStringLiteral("Vector Lineart, Sombreado Automático, Puppet Warp, Multipágina y Xsheet"));
-    QObject::connect(proAction, &QAction::triggered, win, [proMenu]() {
-        proMenu->exec(QCursor::pos());
-    });
-    bar->addAction(proAction);
+    auto *proBtn = new QToolButton(bar);
+    proBtn->setText(QStringLiteral("Pro EX"));
+    proBtn->setMenu(proMenu);
+    proBtn->setPopupMode(QToolButton::InstantPopup);
+    proBtn->setToolTip(QStringLiteral("Suite Marina Studio Pro EX organizada por categorías"));
+    bar->addWidget(proBtn);
 
     // Migrate from Clip Studio wizard
     auto *migrateBtn = new QAction(QStringLiteral("Migrar CSP"), bar);
@@ -1576,24 +1616,27 @@ inline void install(KisMainWindow *win, KisViewManager *viewManager)
         }
     }
 
-    QTimer::singleShot(350, win, [win, viewManager]() {
+    QPointer<KisMainWindow> safeWinInit(win);
+    QPointer<KisViewManager> safeVmInit(viewManager);
+    QTimer::singleShot(350, win, [safeWinInit, safeVmInit]() {
+        if (!safeWinInit) return;
         if (qApp) {
             qApp->setStyleSheet(darkStyleSheet());
         }
-        installCommandBar(win, viewManager);
-        installCanvasBottomBar(win, viewManager);
-        installSelectionLauncher(win, viewManager);
-        applyCspDefaultShortcuts(viewManager);
-        applyCspLayout(win, viewManager, false);
-        rebrandAllVisibleUi(win);
-        win->setWindowTitle(QStringLiteral("Marina Studio"));
+        installCommandBar(safeWinInit, safeVmInit);
+        installCanvasBottomBar(safeWinInit, safeVmInit);
+        installSelectionLauncher(safeWinInit, safeVmInit);
+        applyCspDefaultShortcuts(safeVmInit);
+        applyCspLayout(safeWinInit, safeVmInit, false);
+        rebrandAllVisibleUi(safeWinInit);
+        safeWinInit->setWindowTitle(QStringLiteral("Marina Studio"));
         const QString delayedIco = QCoreApplication::applicationDirPath() + QStringLiteral("/marinastudio.ico");
         if (QFile::exists(delayedIco)) {
             const QIcon appIcon(delayedIco);
             if (qApp) {
                 qApp->setWindowIcon(appIcon);
             }
-            win->setWindowIcon(appIcon);
+            safeWinInit->setWindowIcon(appIcon);
         }
     });
 }

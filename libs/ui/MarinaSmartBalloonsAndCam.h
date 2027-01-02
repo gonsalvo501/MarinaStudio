@@ -14,7 +14,10 @@
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDir>
+#include <QEventLoop>
+#include <QFile>
 #include <QFileDialog>
+#include <QFontComboBox>
 #include <QHBoxLayout>
 #include <QImage>
 #include <QLabel>
@@ -37,6 +40,7 @@
 #include "KisViewManager.h"
 #include "MarinaComicAndLayerPro.h"
 #include "kis_image.h"
+#include "kis_image_animation_interface.h"
 #include "kis_paint_device.h"
 
 namespace MarinaSmartBalloonsCam
@@ -45,9 +49,10 @@ namespace MarinaSmartBalloonsCam
 // ============================================================================
 // 1. Smart Auto-Sizing Comic/Manga Speech Balloon (with Horizontal / Vertical Text)
 // ============================================================================
-inline QImage renderSmartBalloon(const QString &text, int style, bool verticalManga, int fontSize, int tailDir, int borderPx)
+inline QImage renderSmartBalloon(const QString &text, int style, bool verticalManga, int fontSize, int tailDir, int borderPx,
+                                 const QString &fontFamily = QStringLiteral("Segoe UI"))
 {
-    QFont font(QStringLiteral("Comic Sans MS"), fontSize, QFont::Bold);
+    QFont font(fontFamily.isEmpty() ? QStringLiteral("Segoe UI") : fontFamily, fontSize, QFont::Bold);
     QFontMetrics fm(font);
 
     QStringList lines = text.split(QLatin1Char('\n'));
@@ -55,7 +60,6 @@ inline QImage renderSmartBalloon(const QString &text, int style, bool verticalMa
 
     int textW = 60, textH = 40;
     if (verticalManga) {
-        // Manga vertical: each line becomes a right-to-left vertical column of characters
         int maxChars = 1;
         for (const QString &l : lines) maxChars = std::max(maxChars, l.length());
         const int colStep = static_cast<int>(fontSize * 1.45);
@@ -75,15 +79,18 @@ inline QImage renderSmartBalloon(const QString &text, int style, bool verticalMa
 
     const int bw = textW + padX * 2;
     const int bh = textH + padY * 2;
-    const int totalW = bw + 40;
-    const int totalH = bh + tailExtra + 30;
+    // Extra proportional margin for Shout Burst spikes (radF = 0.56 -> +6% beyond bw/2) so spikes NEVER clip!
+    const int spikeMarginX = (style == 2) ? std::max(36, static_cast<int>(bw * 0.14) + borderPx * 2) : (24 + borderPx);
+    const int spikeMarginY = (style == 2) ? std::max(36, static_cast<int>(bh * 0.14) + borderPx * 2) : (18 + borderPx);
+    const int totalW = bw + spikeMarginX * 2;
+    const int totalH = bh + tailExtra + spikeMarginY * 2;
 
     QImage img(totalW, totalH, QImage::Format_ARGB32);
     img.fill(Qt::transparent);
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing, true);
 
-    const QRectF bRect(20, (tailDir == 3 || tailDir == 4) ? tailExtra : 15, bw, bh);
+    const QRectF bRect(spikeMarginX, (tailDir == 3 || tailDir == 4) ? (tailExtra + spikeMarginY) : spikeMarginY, bw, bh);
     QPainterPath path;
 
     if (style == 0) {
@@ -169,19 +176,24 @@ inline QImage renderSmartBalloon(const QString &text, int style, bool verticalMa
 
 inline void openSmartBalloonDialog(KisMainWindow *win, KisViewManager *vm)
 {
+    if (!vm || !vm->image()) {
+        QMessageBox::information(win, QStringLiteral("Globo Inteligente — Marina Studio"),
+                                 QStringLiteral("Abre o crea primero un documento para insertar globos."));
+        return;
+    }
     QDialog dlg(win);
     dlg.setWindowTitle(QStringLiteral("Globo Inteligente Autoajustable (Texto + Manga Vertical) — Marina Studio"));
     dlg.resize(520, 560);
     auto *lay = new QVBoxLayout(&dlg);
 
     auto *preview = new QLabel(&dlg);
-    preview->setMinimumHeight(230);
+    preview->setMinimumHeight(210);
     preview->setAlignment(Qt::AlignCenter);
     preview->setStyleSheet(QStringLiteral("background:#2b2f38; border:1px solid #444; border-radius:6px;"));
     lay->addWidget(preview, 1);
 
     auto *edText = new QPlainTextEdit(&dlg);
-    edText->setMaximumHeight(82);
+    edText->setMaximumHeight(76);
     edText->setPlainText(QStringLiteral("¡Esto es\nMarina Studio!"));
     lay->addWidget(edText);
 
@@ -191,7 +203,9 @@ inline void openSmartBalloonDialog(KisMainWindow *win, KisViewManager *vm)
     auto *cbTail = new QComboBox(&dlg);
     cbTail->addItems({QStringLiteral("Sin cola"), QStringLiteral("Cola Abajo-Izq"), QStringLiteral("Cola Abajo-Der"), QStringLiteral("Cola Arriba-Izq"), QStringLiteral("Cola Arriba-Der")});
     cbTail->setCurrentIndex(1);
-    row1->addWidget(cbStyle, 1); row1->addWidget(cbTail, 1);
+    auto *cbFont = new QFontComboBox(&dlg);
+    cbFont->setCurrentFont(QFont(QStringLiteral("Segoe UI")));
+    row1->addWidget(cbStyle, 1); row1->addWidget(cbTail, 1); row1->addWidget(cbFont, 1);
     lay->addLayout(row1);
 
     auto *row2 = new QHBoxLayout();
@@ -206,19 +220,22 @@ inline void openSmartBalloonDialog(KisMainWindow *win, KisViewManager *vm)
     lay->addWidget(btnAdd);
 
     auto refreshPreview = [&]() {
-        QImage b = renderSmartBalloon(edText->toPlainText(), cbStyle->currentIndex(), chkVert->isChecked(), spFont->value(), cbTail->currentIndex(), spBord->value());
-        preview->setPixmap(QPixmap::fromImage(b.scaled(preview->width() - 16, preview->height() - 16, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        QImage b = renderSmartBalloon(edText->toPlainText(), cbStyle->currentIndex(), chkVert->isChecked(),
+                                      spFont->value(), cbTail->currentIndex(), spBord->value(), cbFont->currentFont().family());
+        preview->setPixmap(QPixmap::fromImage(b.scaled(std::max(64, preview->width() - 16), std::max(64, preview->height() - 16),
+                                                       Qt::KeepAspectRatio, Qt::SmoothTransformation)));
     };
     QObject::connect(edText, &QPlainTextEdit::textChanged, &dlg, refreshPreview);
     QObject::connect(cbStyle, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, [&](int) { refreshPreview(); });
     QObject::connect(cbTail,  QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, [&](int) { refreshPreview(); });
+    QObject::connect(cbFont,  &QFontComboBox::currentFontChanged, &dlg, [&](const QFont &) { refreshPreview(); });
     QObject::connect(chkVert, &QCheckBox::toggled, &dlg, [&](bool) { refreshPreview(); });
     QObject::connect(spFont,  QOverload<int>::of(&QSpinBox::valueChanged), &dlg, [&](int) { refreshPreview(); });
     QObject::connect(spBord,  QOverload<int>::of(&QSpinBox::valueChanged), &dlg, [&](int) { refreshPreview(); });
 
     QObject::connect(btnAdd, &QPushButton::clicked, &dlg, [&]() {
-        if (!vm || !vm->image()) return;
-        QImage b = renderSmartBalloon(edText->toPlainText(), cbStyle->currentIndex(), chkVert->isChecked(), spFont->value(), cbTail->currentIndex(), spBord->value());
+        QImage b = renderSmartBalloon(edText->toPlainText(), cbStyle->currentIndex(), chkVert->isChecked(),
+                                      spFont->value(), cbTail->currentIndex(), spBord->value(), cbFont->currentFont().family());
         QImage layerImg(vm->image()->size(), QImage::Format_ARGB32);
         layerImg.fill(Qt::transparent);
         QPainter p(&layerImg);
@@ -274,11 +291,11 @@ inline void openLive2DCameraDialog(KisMainWindow *win, KisViewManager *vm)
 
     QDialog dlg(win);
     dlg.setWindowTitle(QStringLiteral("Cámara 2D Animada en Vivo (Curvas Bézier + MP4) — Marina Studio"));
-    dlg.resize(620, 620);
+    dlg.resize(600, 560);
     auto *lay = new QVBoxLayout(&dlg);
 
     auto *lblPrev = new QLabel(&dlg);
-    lblPrev->setFixedHeight(270);
+    lblPrev->setFixedHeight(230);
     lblPrev->setAlignment(Qt::AlignCenter);
     lblPrev->setStyleSheet(QStringLiteral("background:#15181e; border:1px solid #444; border-radius:6px;"));
     lay->addWidget(lblPrev);
@@ -308,12 +325,18 @@ inline void openLive2DCameraDialog(KisMainWindow *win, KisViewManager *vm)
 
     auto *optRow = new QHBoxLayout();
     auto *cbEase = new QComboBox(&dlg);
-    cbEase->addItems({QStringLiteral("Lineal"), QStringLiteral("Bézier Ease-In-Out (Suave)"), QStringLiteral("Ease-Out Dramático")});
+    cbEase->addItems({QStringLiteral("Lineal"), QStringLiteral("Bézier Ease-In-Out"), QStringLiteral("Ease-Out Dramático")});
     cbEase->setCurrentIndex(1);
-    auto *spFrames = new QSpinBox(&dlg); spFrames->setRange(12, 300); spFrames->setValue(60); spFrames->setSuffix(QStringLiteral(" frames"));
+    auto *cbRes = new QComboBox(&dlg);
+    cbRes->addItems({QStringLiteral("1920×1080 (Full HD)"), QStringLiteral("1280×720 (HD)"), QStringLiteral("Resolución Nativa")});
+    auto *spFrames = new QSpinBox(&dlg); spFrames->setRange(12, 300); spFrames->setValue(60); spFrames->setSuffix(QStringLiteral(" f"));
     auto *spFps = new QSpinBox(&dlg); spFps->setRange(12, 60); spFps->setValue(24); spFps->setSuffix(QStringLiteral(" fps"));
-    optRow->addWidget(cbEase, 1); optRow->addWidget(spFrames); optRow->addWidget(spFps);
+    optRow->addWidget(cbEase, 1); optRow->addWidget(cbRes, 1); optRow->addWidget(spFrames); optRow->addWidget(spFps);
     lay->addLayout(optRow);
+
+    auto *chkUseTimeline = new QCheckBox(QStringLiteral("Avanzar fotogramas de la Línea de Tiempo de Animación al exportar"), &dlg);
+    chkUseTimeline->setChecked(img->animationInterface() && img->animationInterface()->hasAnimation());
+    lay->addWidget(chkUseTimeline);
 
     auto *btnExport = new QPushButton(QStringLiteral("🎬 Exportar Cámara 2D a MP4 (FFmpeg integrado)"), &dlg);
     btnExport->setStyleSheet(QStringLiteral("background:#3a608a; color:#fff; font-weight:600; padding:7px;"));
@@ -325,7 +348,7 @@ inline void openLive2DCameraDialog(KisMainWindow *win, KisViewManager *vm)
         const double cx = (panXAB.first->value() + (panXAB.second->value() - panXAB.first->value()) * e) / 100.0;
         const double cy = (panYAB.first->value() + (panYAB.second->value() - panYAB.first->value()) * e) / 100.0;
         const double rt = rotAB.first->value() + (rotAB.second->value() - rotAB.first->value()) * e;
-        QImage fr = render2DCameraFrame(previewSrc, 464, 261, cx, cy, zm, rt);
+        QImage fr = render2DCameraFrame(previewSrc, 410, 222, cx, cy, zm, rt);
         lblPrev->setPixmap(QPixmap::fromImage(fr));
         lblT->setText(QStringLiteral("%1%").arg(static_cast<int>(tNorm * 100)));
     };
@@ -343,6 +366,12 @@ inline void openLive2DCameraDialog(KisMainWindow *win, KisViewManager *vm)
     QObject::connect(slTime, &QSlider::valueChanged, &dlg, [&](int v) { renderAt(v / 100.0); });
 
     QObject::connect(btnExport, &QPushButton::clicked, &dlg, [&]() {
+        const QString ff = QCoreApplication::applicationDirPath() + QStringLiteral("/ffmpeg.exe");
+        if (!QFile::exists(ff)) {
+            QMessageBox::warning(&dlg, QStringLiteral("FFmpeg no encontrado"),
+                                 QStringLiteral("No se encontró ffmpeg.exe junto a MarinaStudio.exe."));
+            return;
+        }
         const QString outMp4 = QFileDialog::getSaveFileName(
             &dlg, QStringLiteral("Guardar Video de Cámara 2D"),
             QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) + QStringLiteral("/marina_camara2d.mp4"),
@@ -351,27 +380,58 @@ inline void openLive2DCameraDialog(KisMainWindow *win, KisViewManager *vm)
 
         QTemporaryDir tmp;
         if (!tmp.isValid()) return;
+
+        int outW = 1920, outH = 1080;
+        if (cbRes->currentIndex() == 1) { outW = 1280; outH = 720; }
+        else if (cbRes->currentIndex() == 2) {
+            outW = (img->width()  / 2) * 2;
+            outH = (img->height() / 2) * 2;
+        }
+
+        btnExport->setEnabled(false);
         const int nFrames = spFrames->value();
+        auto *ai = img->animationInterface();
+        const bool animMode = chkUseTimeline->isChecked() && ai && ai->hasAnimation();
+        const int origTime = ai ? ai->currentTime() : 0;
+
         for (int i = 0; i < nFrames; ++i) {
+            QImage frameSrc = fullCanvas;
+            if (animMode) {
+                ai->switchCurrentTimeAsync(origTime + i);
+                img->waitForDone();
+                if (img->projection()) frameSrc = img->projection()->convertToQImage(nullptr, img->bounds());
+            }
             const double t = static_cast<double>(i) / std::max(1, nFrames - 1);
             const double e = evalEasing(t, cbEase->currentIndex());
             const double zm = (zoomAB.first->value() + (zoomAB.second->value() - zoomAB.first->value()) * e) / 100.0;
             const double cx = (panXAB.first->value() + (panXAB.second->value() - panXAB.first->value()) * e) / 100.0;
             const double cy = (panYAB.first->value() + (panYAB.second->value() - panYAB.first->value()) * e) / 100.0;
             const double rt = rotAB.first->value() + (rotAB.second->value() - rotAB.first->value()) * e;
-            QImage fr = render2DCameraFrame(fullCanvas, 1280, 720, cx, cy, zm, rt);
+            QImage fr = render2DCameraFrame(frameSrc, outW, outH, cx, cy, zm, rt);
             fr.save(tmp.path() + QStringLiteral("/f_%1.png").arg(i, 4, 10, QLatin1Char('0')), "PNG");
+            btnExport->setText(QStringLiteral("Renderizando frame %1/%2...").arg(i + 1).arg(nFrames));
+            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
         }
-        const QString ff = QCoreApplication::applicationDirPath() + QStringLiteral("/ffmpeg.exe");
+        if (animMode) { ai->switchCurrentTimeAsync(origTime); img->waitForDone(); }
+
+        btnExport->setText(QStringLiteral("Codificando MP4 con FFmpeg..."));
         QProcess proc;
+        QEventLoop waitLoop;
+        QObject::connect(&proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), &waitLoop, &QEventLoop::quit);
         proc.start(ff, {QStringLiteral("-y"), QStringLiteral("-framerate"), QString::number(spFps->value()),
                         QStringLiteral("-i"), tmp.path() + QStringLiteral("/f_%04d.png"),
                         QStringLiteral("-c:v"), QStringLiteral("libx264"), QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"),
                         outMp4});
-        proc.waitForFinished(60000);
-        if (QFile::exists(outMp4)) {
+        if (proc.waitForStarted(3000)) waitLoop.exec();
+        btnExport->setEnabled(true);
+        btnExport->setText(QStringLiteral("🎬 Exportar Cámara 2D a MP4 (FFmpeg integrado)"));
+
+        if (proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0 && QFile::exists(outMp4)) {
             QMessageBox::information(&dlg, QStringLiteral("Cámara 2D Exportada"),
-                                     QStringLiteral("Video MP4 generado con curvas Bézier:\n%1").arg(outMp4));
+                                     QStringLiteral("Video MP4 generado (%1×%2):\n%3").arg(outW).arg(outH).arg(outMp4));
+        } else {
+            QMessageBox::warning(&dlg, QStringLiteral("Error al exportar Cámara 2D"),
+                                 QStringLiteral("FFmpeg devolvió un error:\n%1").arg(QString::fromUtf8(proc.readAllStandardError()).right(350)));
         }
     });
 

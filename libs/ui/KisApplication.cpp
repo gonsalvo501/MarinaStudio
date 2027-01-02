@@ -213,7 +213,7 @@ KisApplication::KisApplication(const QString &key, int &argc, char **argv)
     setApplicationName("krita");
     // Note: Qt docs suggest we set this, but if we do, we get resource paths of the form of krita/krita, which is weird.
     //    setOrganizationName("krita");
-    setOrganizationDomain("krita.org");
+    setOrganizationDomain("marinastudio.local");
 
     QString version = KritaVersionWrapper::versionString(true);
     setApplicationVersion(version);
@@ -385,13 +385,13 @@ bool KisApplication::registerResources()
 #endif
 
     if (!KisResourceCacheDb::initialize(databaseLocation)) {
-        QMessageBox::critical(qApp->activeWindow(), i18nc("@title:window", "Krita: Fatal error"), i18n("%1\n\nKrita will quit now.", KisResourceCacheDb::lastError()));
+        QMessageBox::critical(qApp->activeWindow(), QStringLiteral("Marina Studio: Error fatal"), QStringLiteral("%1\n\nMarina Studio se cerrará.").arg(KisResourceCacheDb::lastError()));
     }
 
     KisResourceLocator::LocatorError r = KisResourceLocator::instance()->initialize(KoResourcePaths::getApplicationRoot() + "/share/krita");
     connect(KisResourceLocator::instance(), SIGNAL(progressMessage(const QString&)), this, SLOT(setSplashScreenLoadingText(const QString&)));
     if (r != KisResourceLocator::LocatorError::Ok && qApp->inherits("KisApplication")) {
-        QMessageBox::critical(qApp->activeWindow(), i18nc("@title:window", "Krita: Fatal error"), KisResourceLocator::instance()->errorMessages().join('\n') + i18n("\n\nKrita will quit now."));
+        QMessageBox::critical(qApp->activeWindow(), QStringLiteral("Marina Studio: Error fatal"), KisResourceLocator::instance()->errorMessages().join('\n') + QStringLiteral("\n\nMarina Studio se cerrará."));
         return false;
     }
     return true;
@@ -1119,11 +1119,10 @@ void KisApplication::resetConfig()
             }
 
             QMessageBox::information(qApp->activeWindow(),
-                                 i18nc("@title:window", "Krita"),
-                                 i18n("Krita configurations reset!\n\n"
-                                      "Backup file was created at: %1\n\n"
-                                      "Restart Krita for changes to take effect.",
-                                      backupKritarcPath),
+                                 QStringLiteral("Marina Studio"),
+                                 QStringLiteral("Configuración de Marina Studio restablecida.\n\n"
+                                      "Copia de seguridad guardada en: %1\n\n"
+                                      "Reinicia Marina Studio para aplicar los cambios.").arg(backupKritarcPath),
                                  QMessageBox::Ok, QMessageBox::Ok);
 
             // clear file

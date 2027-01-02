@@ -408,14 +408,12 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <MergeLocal/>
       <Action name="help_show_tip"/>
       <Separator/>
-      <Action name="help_report_bug"/>
       <Action name="buginfo"/>
       <Action name="sysinfo"/>
       <Action name="logcatdump"/>
       <Action name="crashlog"/>
       <Separator/>
       <Action name="help_about_app"/>
-      <Action name="help_about_kde"/>
     </Menu>
   </MenuBar>
   <ToolBar name="mainToolBar" fullWidth="false" noMerge="1">

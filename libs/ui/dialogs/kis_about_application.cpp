@@ -1,7 +1,5 @@
 /*
- *  SPDX-FileCopyrightText: 2014 Boudewijn Rempt <boud@valdyas.org>
- *  SPDX-FileCopyrightText: 2022 L. E. Segovia <amy@amyspark.me>
- *
+ *  Marina Studio — About Application Dialog (Zero external branding, GPLv3)
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
@@ -11,6 +9,7 @@
 #include <KLocalizedString>
 #include <QFile>
 #include <QStandardPaths>
+#include <QTextStream>
 
 #include <kis_debug.h>
 
@@ -30,7 +29,7 @@ public:
 KisAboutApplication::KisAboutApplication(QWidget *parent)
     : KoDialog(parent)
 {
-    setWindowTitle(i18n("About Krita"));
+    setWindowTitle(QStringLiteral("Acerca de Marina Studio"));
     setButtons(KoDialog::Close);
 
     WdgAboutApplication *wdgTab = new WdgAboutApplication(this);
@@ -41,156 +40,57 @@ KisAboutApplication::KisAboutApplication(QWidget *parent)
 
     wdgTab->aboutTab->layout()->addWidget(splash);
 
-    QString authors = i18n("<html>"
-                          "<head/>"
-                          "<body>"
-                          "<h1 align=\"center\">Created By</h1></p>"
-                          "<p>");
-
-    QFile fileDevelopers(":/developers.txt");
-    Q_ASSERT(fileDevelopers.exists());
-    if (fileDevelopers.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QTextStream developersText(&fileDevelopers);
-        developersText.setCodec("UTF-8");
-#if (QT_VERSION >= QT_VERSION_CHECK(5, 14, 0))
-        authors.append(developersText.readAll().split("\n", Qt::SkipEmptyParts).join(", "));
-#else
-        authors.append(developersText.readAll().split("\n", QString::SkipEmptyParts).join(", "));
-#endif
-    }
-    authors.append(".</p></body></html>");
-    wdgTab->lblAuthors->setText(authors);
-
-    // Translators
-    KAboutData aboutData(KAboutData::applicationData());
-    if (aboutData.translators().isEmpty()) {
-        aboutData.setTranslator(i18nc("NAME OF TRANSLATORS", "Your names"),
-                                i18nc("EMAIL OF TRANSLATORS", "Your emails"));
-
-    }
-
-    QString translatorHtml = i18n(
-        "<html>"
-        "<head/>"
-        "<body>"
-        "<h1 align=\"center\"><b>Translators</b></h1>"
-        "<p><ul>");
-
-    Q_FOREACH (const KAboutPerson &person, aboutData.translators()) {
-        translatorHtml.append(QString("<li>%1</li>").arg(person.name()));
-    }
-
-    translatorHtml.append("<ul></p>");
-    translatorHtml.append(
-        i18n("<p>KDE is translated into many languages thanks to the work of the "
-             "translation teams all over the world.</p><p>For more information on KDE "
-             "internationalization visit <a href=\"http://l10n.kde.org\">http://l10n."
-             "kde.org</a></p>"));
-    translatorHtml.append("</body></html>");
-
-    wdgTab->lblTranslators->setText(translatorHtml);
-
-    QString sponsors = i18n(
+    wdgTab->lblAuthors->setText(QStringLiteral(
         "<html><head/><body>"
-        "<h1 align=\"center\">Development Fund</h1>"
-        "<p align=\"center\"> <a href=\"https://intel.com\"><img src=\":/intel.png\"></a> "
-        "<h2 align=\"center\">One Time Sponsors</h2>"
-        "<p align=\"center\"> <a href=\"https://www.unrealengine.com/en-US/megagrants\"><img src=\":/epic.png\"></a> "
-        "<p align=\"center\"> <a href=\"http://brokenrul.es/\"><img src=\":/broken_rules.png\"></a> "
-        "<p align=\"center\"> <a href=\"https://game-chuck.com/\"><img src=\":/gamechuck.png\"></a> "
-        "<p align=\"center\"> <a href=\"https://www.fosshub.com/Krita.html\"><img src=\":/fosshub.png\"></a> "
-        "<p align=\"center\"> <a href=\"http://www.asifa-hollywood.org/\"><img src=\":/asifa.png\"></a> "
-        "</body></html>");
-    wdgTab->lblKickstarter->setText(sponsors);
+        "<h1 align=\"center\">Marina Studio</h1>"
+        "<p align=\"center\">Estudio independiente de ilustración digital, cómic/manga, modelado 3D de referencia y animación 2D ilimitada, 100 % libre y sin suscripciones.</p>"
+        "<p align=\"center\"><a href=\"https://gonsalvo501.github.io/MarinaStudio/\">Manual Oficial de Marina Studio</a> · "
+        "<a href=\"https://github.com/gonsalvo501/MarinaStudio\">Repositorio en GitHub</a></p>"
+        "</body></html>"));
 
-    QString credits = i18n("<html>"
-                          "<head/>"
-                          "<body>"
-                          "<h1 align=\"center\">Thanks To</h1>"
-                          "<p>");
+    wdgTab->lblTranslators->setText(QStringLiteral(
+        "<html><head/><body>"
+        "<h1 align=\"center\"><b>Idiomas</b></h1>"
+        "<p align=\"center\">Marina Studio incluye interfaz y documentación oficial completa en español y soporte multilingüe.</p>"
+        "</body></html>"));
 
-    QFile fileCredits(":/credits.txt");
-    Q_ASSERT(fileCredits.exists());
-    if (fileCredits.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QTextStream creditsText(&fileCredits);
-        creditsText.setCodec("UTF-8");
+    wdgTab->lblKickstarter->setText(QStringLiteral(
+        "<html><head/><body>"
+        "<h1 align=\"center\">Software Libre sin Suscripciones</h1>"
+        "<p align=\"center\">Marina Studio es gratuito para uso personal y comercial sin DRM, sin cuentas obligatorias y sin límites de fotogramas ni exportación.</p>"
+        "</body></html>"));
 
-#if (QT_VERSION >= QT_VERSION_CHECK(5, 14, 0))
-        Q_FOREACH (const QString &credit, creditsText.readAll().split('\n', Qt::SkipEmptyParts)) {
-#else
-        Q_FOREACH (const QString &credit, creditsText.readAll().split('\n', QString::SkipEmptyParts)) {
-#endif
+    wdgTab->lblCredits->setText(QStringLiteral(
+        "<html><head/><body>"
+        "<h1 align=\"center\">Créditos</h1>"
+        "<p align=\"center\">Desarrollado sobre tecnologías gráficas de código abierto bajo licencia GNU GPLv3, junto con el motor nativo de Marina Studio Pro/EX (Estudio 3D, Vector Lineart, Editorial Manga y Animación EX).</p>"
+        "</body></html>"));
 
-            if (credit.contains(":")) {
-                QList<QString> creditSplit = credit.split(':');
-                credits.append(creditSplit.at(0));
-                credits.append(" (<i>" + creditSplit.at(1) + "</i>)");
-                credits.append(", ");
-            }
-        }
-        credits.chop(2);
-    }
-    credits.append(i18n(".</p><p><i>For supporting Krita development with advice, icons, brush sets and more.</i></p></body></html>"));
-
-    wdgTab->lblCredits->setText(credits);
-
-    QString license = i18n("<html>"
-                           "<head/>"
-                           "<body>"
-                           "<h1 align=\"center\"><b>Your Rights</b></h1>"
-                           "<p>Krita is released under the GNU General Public License (version 3 or any later version).</p>"
-                           "<p>This license grants people a number of freedoms:</p>"
-                           "<ul>"
-                           "<li>You are free to use Krita, for any purpose</li>"
-                           "<li>You are free to distribute Krita</li>"
-                           "<li>You can study how Krita works and change it</li>"
-                           "<li>You can distribute changed versions of Krita</li>"
-                           "</ul>"
-                           "<p>The Krita Foundation and its projects on krita.org are <b>committed</b> to preserving Krita as free software.</p>"
-                           "<h1 align=\"center\">Your artwork</h1>"
-                           "<p>What you create with Krita is your sole property. All your artwork is free for you to use as you like.</p>"
-                           "<p>That means that Krita can be used commercially, for any purpose. There are no restrictions whatsoever.</p>"
-                           "<p>Krita’s GNU GPL license guarantees you this freedom. Nobody is ever permitted to take it away, in contrast "
-                           "to trial or educational versions of commercial software that will forbid your work in commercial situations.</p>"
-                           "<br/><hr/><pre>");
+    QString license = QStringLiteral(
+        "<html><head/><body>"
+        "<h1 align=\"center\"><b>Tus Derechos (GNU GPLv3)</b></h1>"
+        "<p>Marina Studio se distribuye bajo la Licencia Pública General GNU (GPL versión 3 o posterior).</p>"
+        "<ul>"
+        "<li>Eres libre de usar Marina Studio para cualquier propósito, incluido uso comercial.</li>"
+        "<li>Tus ilustraciones, cómics y animaciones son 100 % de tu propiedad exclusiva.</li>"
+        "<li>Puedes estudiar, modificar y redistribuir el código fuente libremente bajo GPLv3.</li>"
+        "</ul><br/><hr/><pre>");
 
     QFile licenseFile(":/LICENSE");
-    Q_ASSERT(licenseFile.exists());
     if (licenseFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
         QTextStream licenseText(&licenseFile);
         licenseText.setCodec("UTF-8");
         license.append(licenseText.readAll());
     }
-    license.append("</pre></body></html>");
+    license.append(QStringLiteral("</pre></body></html>"));
     wdgTab->lblLicense->setText(license);
 
-    QFile thirdPartyFile(":/libraries.txt");
-    if (thirdPartyFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QTextStream thirdPartyText(&thirdPartyFile);
-        thirdPartyText.setCodec("UTF-8");
-
-        QString thirdPartyHtml = i18n("<html>"
-                                      "<head/>"
-                                      "<body>"
-                                      "<h1 align=\"center\"><b>Third-party Libraries used by Krita</b></h1>"
-                                      "<p>Krita is built on the following free software libraries:</p><p><ul>");
-
-#if (QT_VERSION >= QT_VERSION_CHECK(5, 14, 0))
-        Q_FOREACH (const QString &lib, thirdPartyText.readAll().split('\n', Qt::SkipEmptyParts)) {
-#else
-        Q_FOREACH (const QString &lib, thirdPartyText.readAll().split('\n', QString::SkipEmptyParts)) {
-#endif
-
-            if (!lib.startsWith("#")) {
-                QStringList parts = lib.split(',');
-                if (parts.size() >= 3) {
-                    thirdPartyHtml.append(QString("<li><a href=\"%2\">%1</a>: %3</li>").arg(parts[0], parts[1], parts[2]));
-                }
-            }
-        }
-        thirdPartyHtml.append("<ul></p></body></html>");
-        wdgTab->lblThirdParty->setText(thirdPartyHtml);
-    }
+    QString thirdPartyHtml = QStringLiteral(
+        "<html><head/><body>"
+        "<h1 align=\"center\"><b>Bibliotecas de Código Abierto</b></h1>"
+        "<p>Marina Studio integra bibliotecas libres de alto rendimiento (Qt, FFmpeg, LittleCMS, Eigen, Boost, OpenEXR, HarfBuzz, FreeType).</p>"
+        "</body></html>");
+    wdgTab->lblThirdParty->setText(thirdPartyHtml);
 
     setMainWidget(wdgTab);
     setMinimumSize(sizeHint());

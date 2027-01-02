@@ -37,8 +37,10 @@ inline bool addNativeAssistant(KisViewManager *vm, const QString &factoryId, con
     if (!fac) return false;
     KisPaintingAssistantSP asst(fac->createPaintingAssistant());
     if (!asst) return false;
+    KisImageSP img = vm->image();
     for (const auto &h : handles) {
-        asst->addHandle(new KisPaintingAssistantHandle(h.first), h.second);
+        // KisPaintingAssistant handles live in Document coordinates (PostScript points = px / res)!
+        asst->addHandle(new KisPaintingAssistantHandle(img->pixelToDocument(h.first)), h.second);
     }
     deco->addAssistant(asst);
     deco->setVisible(true);
@@ -54,10 +56,9 @@ inline void createPerspectivePreset(KisViewManager *vm, int points)
     const double hy = h * 0.45;
 
     if (points == 1) {
+        // Pass ONLY the main vanishing point NORMAL handle; VanishingPointAssistant auto-creates all 4 valid SIDE handles safely!
         addNativeAssistant(vm, QStringLiteral("vanishing point"), {
-            {QPointF(w * 0.50, hy), HandleType::NORMAL},
-            {QPointF(w * 0.50 + 140, hy - 55), HandleType::SIDE},
-            {QPointF(w * 0.50 + 140, hy + 55), HandleType::SIDE}
+            {QPointF(w * 0.50, hy), HandleType::NORMAL}
         });
     } else if (points == 2) {
         addNativeAssistant(vm, QStringLiteral("two point"), {
@@ -72,9 +73,7 @@ inline void createPerspectivePreset(KisViewManager *vm, int points)
             {QPointF(w * 0.50, hy + h * 0.20), HandleType::NORMAL}
         });
         addNativeAssistant(vm, QStringLiteral("vanishing point"), {
-            {QPointF(w * 0.50, h * 1.15), HandleType::NORMAL},
-            {QPointF(w * 0.50 - 90, h * 0.85), HandleType::SIDE},
-            {QPointF(w * 0.50 + 90, h * 0.85), HandleType::SIDE}
+            {QPointF(w * 0.50, h * 1.15), HandleType::NORMAL}
         });
     }
 }

@@ -261,7 +261,7 @@ inline void openHintColorizeDialog(KisMainWindow *win, KisViewManager *vm)
 
     QDialog dlg(win);
     dlg.setWindowTitle(QStringLiteral("Auto-Colorize Pro (Trazos Guía + Sombreado Volumétrico) — Marina Studio"));
-    dlg.resize(680, 620);
+    dlg.resize(660, 560);
     auto *lay = new QVBoxLayout(&dlg);
 
     // Quick Anime Palette + Color Picker
@@ -316,10 +316,8 @@ inline void openHintColorizeDialog(KisMainWindow *win, KisViewManager *vm)
         ColorizeResult r = runHintColorizeAndVolumetric(srcLine, canvas->hints, static_cast<float>(slAng->value()), cbStyle->currentIndex());
         MarinaComicStudio::addQImageAsNewLayer(vm, r.baseColor, QStringLiteral("Color Base (Auto-Colorize)"));
         if (cbStyle->currentIndex() != 2) {
-            MarinaComicStudio::addQImageAsNewLayer(vm, r.shadowLayer, QStringLiteral("Sombra Volumétrica"), 185);
-            if (KisNodeSP sh = vm->activeNode()) sh->setCompositeOpId(COMPOSITE_MULT);
-            MarinaComicStudio::addQImageAsNewLayer(vm, r.lightLayer, QStringLiteral("Luz / Brillo Rim"), 150);
-            if (KisNodeSP lt = vm->activeNode()) lt->setCompositeOpId(COMPOSITE_SCREEN);
+            MarinaComicStudio::addQImageAsNewLayer(vm, r.shadowLayer, QStringLiteral("Sombra Volumétrica"), 185, COMPOSITE_MULT);
+            MarinaComicStudio::addQImageAsNewLayer(vm, r.lightLayer, QStringLiteral("Luz / Brillo Rim"), 150, COMPOSITE_SCREEN);
         }
         dlg.accept();
     });

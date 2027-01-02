@@ -74,6 +74,19 @@ inline QPolygonF clipPolygonHalfPlane(const QPolygonF &poly, const QPointF &line
     return out;
 }
 
+inline bool segmentIntersectsPolygon(const QPointF &a, const QPointF &b, const QPolygonF &poly)
+{
+    if (poly.containsPoint(a, Qt::OddEvenFill) || poly.containsPoint(b, Qt::OddEvenFill)) return true;
+    const QLineF cut(a, b);
+    const int n = poly.size();
+    for (int i = 0; i < n; ++i) {
+        const QLineF edge(poly[i], poly[(i + 1) % n]);
+        QPointF inter;
+        if (cut.intersects(edge, &inter) == QLineF::BoundedIntersection) return true;
+    }
+    return false;
+}
+
 class PanelKnifeWidget : public QWidget
 {
 public:
@@ -82,17 +95,23 @@ public:
     bool cutting = false;
     double gutterPx = 18.0;
     int borderPx = 4;
+    QRectF pageRect;
 
-    explicit PanelKnifeWidget(QWidget *parent = nullptr) : QWidget(parent) {
-        setMinimumSize(460, 560);
+    explicit PanelKnifeWidget(double aspect = 0.72, QWidget *parent = nullptr) : QWidget(parent) {
+        const double safeAsp = std::max(0.35, std::min(2.2, aspect));
+        const double h = 440.0;
+        const double w = std::min(620.0, std::max(240.0, h * safeAsp));
+        pageRect = QRectF(16.0, 16.0, w, h);
+        setFixedSize(static_cast<int>(w + 32.0), static_cast<int>(h + 32.0));
         setCursor(Qt::CrossCursor);
         resetPage();
     }
 
     void resetPage() {
         panels.clear();
+        const QRectF r = pageRect.adjusted(18, 18, -18, -18);
         QPolygonF full;
-        full << QPointF(30, 30) << QPointF(430, 30) << QPointF(430, 530) << QPointF(30, 530);
+        full << r.topLeft() << r.topRight() << r.bottomRight() << r.bottomLeft();
         panels.push_back(full);
         update();
     }
@@ -107,11 +126,8 @@ public:
 
         std::vector<QPolygonF> next;
         for (const QPolygonF &p : panels) {
-            // Check if the cut segment actually intersects this polygon's bounding rect
-            QRectF br = p.boundingRect();
-            const QRectF cutBr(std::min(a.x(), b.x()) - 5, std::min(a.y(), b.y()) - 5,
-                               std::fabs(b.x() - a.x()) + 10, std::fabs(b.y() - a.y()) + 10);
-            if (!br.intersects(cutBr)) {
+            // Exact segment-polygon intersection test so only panels actually crossed are divided!
+            if (!segmentIntersectsPolygon(a, b, p)) {
                 next.push_back(p);
                 continue;
             }
@@ -129,14 +145,14 @@ public:
     }
 
     QString exportPanelsToSvg(int targetW, int targetH) const {
-        const double sx = static_cast<double>(targetW) / 460.0;
-        const double sy = static_cast<double>(targetH) / 560.0;
+        const double sx = static_cast<double>(targetW) / std::max(1.0, pageRect.width());
+        const double sy = static_cast<double>(targetH) / std::max(1.0, pageRect.height());
         const double bw = std::max(2.0, borderPx * (sx + sy) * 0.5);
         QString svg = QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%1\" height=\"%2\" viewBox=\"0 0 %1 %2\">").arg(targetW).arg(targetH);
         for (const QPolygonF &p : panels) {
             QString pts;
             for (const QPointF &v : p) {
-                pts += QStringLiteral("%1,%2 ").arg(v.x() * sx, 0, 'f', 1).arg(v.y() * sy, 0, 'f', 1);
+                pts += QStringLiteral("%1,%2 ").arg((v.x() - pageRect.left()) * sx, 0, 'f', 1).arg((v.y() - pageRect.top()) * sy, 0, 'f', 1);
             }
             svg += QStringLiteral("<polygon points=\"%1\" fill=\"none\" stroke=\"#000000\" stroke-width=\"%2\" stroke-linejoin=\"miter\"/>").arg(pts.trimmed()).arg(bw, 0, 'f', 1);
         }
@@ -148,7 +164,7 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.fillRect(rect(), QColor(36, 40, 48));
-        p.fillRect(QRect(12, 12, 436, 536), Qt::white);
+        p.fillRect(pageRect, Qt::white);
         p.setRenderHint(QPainter::Antialiasing, true);
 
         p.setBrush(QColor(246, 249, 255));
@@ -172,6 +188,12 @@ protected:
 
 inline void openPanelKnifeDialog(KisMainWindow *win, KisViewManager *vm)
 {
+    if (!vm || !vm->image()) {
+        QMessageBox::information(win, QStringLiteral("Cuchilla de Viñetas — Marina Studio"),
+                                 QStringLiteral("Abre o crea primero un documento para crear viñetas SVG."));
+        return;
+    }
+    const double asp = static_cast<double>(vm->image()->width()) / std::max(1, vm->image()->height());
     QDialog dlg(win);
     dlg.setWindowTitle(QStringLiteral("Cuchilla Interactiva de Viñetas (Divide Frame Border) — Marina Studio"));
     auto *lay = new QVBoxLayout(&dlg);
@@ -186,18 +208,16 @@ inline void openPanelKnifeDialog(KisMainWindow *win, KisViewManager *vm)
     bar->addWidget(spGut); bar->addWidget(spBrd); bar->addWidget(bReset); bar->addWidget(bApply, 1);
     lay->addLayout(bar);
 
-    auto *kw = new PanelKnifeWidget(&dlg);
-    lay->addWidget(kw, 1);
+    auto *kw = new PanelKnifeWidget(asp, &dlg);
+    lay->addWidget(kw, 0, Qt::AlignCenter);
 
     QObject::connect(spGut, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, [kw](int v) { kw->gutterPx = v; });
     QObject::connect(spBrd, QOverload<int>::of(&QSpinBox::valueChanged), &dlg, [kw](int v) { kw->borderPx = v; kw->update(); });
     QObject::connect(bReset, &QPushButton::clicked, &dlg, [kw]() { kw->resetPage(); });
     QObject::connect(bApply, &QPushButton::clicked, &dlg, [&]() {
-        if (vm && vm->image()) {
-            const QString svg = kw->exportPanelsToSvg(vm->image()->width(), vm->image()->height());
-            MarinaComicStudio::addSvgAsVectorLayer(vm, svg, QStringLiteral("Viñetas Cuchilla (SVG)"));
-            dlg.accept();
-        }
+        const QString svg = kw->exportPanelsToSvg(vm->image()->width(), vm->image()->height());
+        MarinaComicStudio::addSvgAsVectorLayer(vm, svg, QStringLiteral("Viñetas Cuchilla (SVG)"));
+        dlg.accept();
     });
     dlg.exec();
 }
@@ -207,7 +227,11 @@ inline void openPanelKnifeDialog(KisMainWindow *win, KisViewManager *vm)
 // ============================================================================
 inline void openStoryScriptImporterDialog(KisMainWindow *win, KisViewManager *vm)
 {
-    if (!vm || !vm->image()) return;
+    if (!vm || !vm->image()) {
+        QMessageBox::information(win, QStringLiteral("Guion → Globos — Marina Studio"),
+                                 QStringLiteral("Abre o crea primero un documento para distribuir los globos."));
+        return;
+    }
     QDialog dlg(win);
     dlg.setWindowTitle(QStringLiteral("Guion de Página → Globos Automáticos — Marina Studio"));
     dlg.resize(480, 420);
@@ -258,7 +282,7 @@ inline void show3DBookBindingPreview(QWidget *parent, const QString &title, cons
     if (pages.isEmpty()) return;
     QDialog dlg(parent);
     dlg.setWindowTitle(QStringLiteral("Vista Previa de Encuadernado 3D — %1").arg(title));
-    dlg.resize(860, 620);
+    dlg.resize(820, 560);
     auto *lay = new QVBoxLayout(&dlg);
 
     auto *view = new QLabel(&dlg);
@@ -275,7 +299,7 @@ inline void show3DBookBindingPreview(QWidget *parent, const QString &title, cons
 
     int spread = 0;
     auto render3DBook = [&]() {
-        const int W = 820, H = 540;
+        const int W = 780, H = 480;
         QImage frame(W, H, QImage::Format_RGB32);
         frame.fill(QColor(26, 29, 36));
         QPainter p(&frame);
@@ -285,10 +309,9 @@ inline void show3DBookBindingPreview(QWidget *parent, const QString &title, cons
         // Book desk shadow + page stack thickness edges
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(10, 12, 16, 175));
-        p.drawRoundedRect(QRect(68, 52, W - 128, H - 72), 8, 8);
-        // Thick paper block edges on left/right/bottom
+        p.drawRoundedRect(QRect(64, 46, W - 120, H - 64), 8, 8);
         p.setBrush(QColor(218, 214, 206));
-        p.drawRect(QRect(60, 42, W - 120, H - 78));
+        p.drawRect(QRect(56, 36, W - 112, H - 70));
 
         const int p1 = spread * 2, p2 = p1 + 1;
         QImage im1 = (p1 < pages.size()) ? QImage(folder + QLatin1Char('/') + pages[p1]) : QImage();
@@ -296,13 +319,18 @@ inline void show3DBookBindingPreview(QWidget *parent, const QString &title, cons
         const QImage &leftImg  = rtl ? im2 : im1;
         const QImage &rightImg = rtl ? im1 : im2;
 
-        const QRect leftRc(72, 34, 338, 456);
-        const QRect rightRc(410, 34, 338, 456);
+        const QRect leftRc(66, 28, 324, 412);
+        const QRect rightRc(390, 28, 324, 412);
 
         p.fillRect(leftRc, Qt::white);
         p.fillRect(rightRc, Qt::white);
-        if (!leftImg.isNull())  p.drawImage(leftRc,  leftImg.scaled(leftRc.size(),  Qt::KeepAspectRatio, Qt::SmoothTransformation));
-        if (!rightImg.isNull()) p.drawImage(rightRc, rightImg.scaled(rightRc.size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        auto drawCentered = [&](const QRect &rc, const QImage &im) {
+            if (im.isNull()) return;
+            QImage sc = im.scaled(rc.size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            p.drawImage(rc.x() + (rc.width() - sc.width()) / 2, rc.y() + (rc.height() - sc.height()) / 2, sc);
+        };
+        drawCentered(leftRc, leftImg);
+        drawCentered(rightRc, rightImg);
 
         // Realistic 3D curved spine gutter shading in the center
         QLinearGradient gL(leftRc.right() - 42, 0, leftRc.right(), 0);
@@ -318,7 +346,7 @@ inline void show3DBookBindingPreview(QWidget *parent, const QString &title, cons
         p.fillRect(QRect(rightRc.left(), rightRc.top(), 42, rightRc.height()), gR);
 
         p.setPen(QPen(QColor(80, 84, 92), 1.5));
-        p.drawLine(410, 34, 410, 490);
+        p.drawLine(390, 28, 390, 440);
         p.end();
 
         view->setPixmap(QPixmap::fromImage(frame));

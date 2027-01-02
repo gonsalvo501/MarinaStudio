@@ -47,21 +47,25 @@
 #include "kis_paint_device.h"
 #include "kis_paint_layer.h"
 #include "kis_selection.h"
+#include "kis_transaction.h"
 #include <kactioncollection.h>
 #include "MarinaLiveTone.h"
 
 namespace MarinaComicStudio
 {
 
-inline bool addQImageAsNewLayer(KisViewManager *viewManager, const QImage &qimg, const QString &layerName, quint8 opacity = OPACITY_OPAQUE_U8)
+inline KisPaintLayerSP addQImageAsNewLayer(KisViewManager *viewManager, const QImage &qimg, const QString &layerName, quint8 opacity = OPACITY_OPAQUE_U8, const QString &compositeOpId = QString())
 {
     if (!viewManager || !viewManager->image()) {
-        return false;
+        return KisPaintLayerSP();
     }
     KisImageSP image = viewManager->image();
     QImage argb = qimg.convertToFormat(QImage::Format_ARGB32);
 
     KisPaintLayerSP layer = new KisPaintLayer(image, layerName, opacity);
+    if (!compositeOpId.isEmpty()) {
+        layer->setCompositeOpId(compositeOpId);
+    }
     layer->paintDevice()->convertFromQImage(argb, nullptr);
 
     KisNodeSP parent = image->root();
@@ -74,7 +78,7 @@ inline bool addQImageAsNewLayer(KisViewManager *viewManager, const QImage &qimg,
 
     image->addNode(layer, parent, above);
     image->refreshGraphAsync();
-    return true;
+    return layer;
 }
 
 inline bool addSvgAsVectorLayer(KisViewManager *viewManager, const QString &svgXml, const QString &layerName)
@@ -224,6 +228,23 @@ inline void generateScreentone(KisViewManager *vm, int mode, int spacingPx, int 
     }
     p.end();
 
+    // Respect exact lasso/wand selection mask (not just rectangular bounding box)
+    if (sel && sel->projection() && !sel->selectedRect().isEmpty()) {
+        QImage selMask = sel->projection()->convertToQImage(nullptr, 0, 0, W, H).convertToFormat(QImage::Format_Grayscale8);
+        for (int y = targetRect.top(); y <= targetRect.bottom(); ++y) {
+            QRgb *dstLine = reinterpret_cast<QRgb *>(canvas.scanLine(y));
+            const uchar *mLine = selMask.constScanLine(y);
+            for (int x = targetRect.left(); x <= targetRect.right(); ++x) {
+                const int ma = mLine[x];
+                if (ma == 0) {
+                    dstLine[x] = 0;
+                } else if (ma < 255 && qAlpha(dstLine[x]) > 0) {
+                    dstLine[x] = qRgba(qRed(dstLine[x]), qGreen(dstLine[x]), qBlue(dstLine[x]), (qAlpha(dstLine[x]) * ma) / 255);
+                }
+            }
+        }
+    }
+
     addQImageAsNewLayer(vm, canvas, QStringLiteral("Trama Manga"));
 }
 
@@ -245,17 +266,23 @@ inline void generateSpeechBubble(KisViewManager *vm, int bubbleType)
     QString svg = QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%1\" height=\"%2\" viewBox=\"0 0 %1 %2\">")
                       .arg(W).arg(H);
     if (bubbleType == 0) {
-        // Oval + editable tail path
+        // Oval + editable tail path (clean inner white fill masks interior seam cleanly)
         const double rx = bw * 0.5, ry = bh * 0.5;
-        svg += QStringLiteral("<ellipse cx=\"%1\" cy=\"%2\" rx=\"%3\" ry=\"%4\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%5\"/>")
-                   .arg(cx).arg(cy).arg(rx).arg(ry).arg(strokeW);
-        svg += QStringLiteral("<path d=\"M %1 %2 Q %3 %4 %5 %6 Q %7 %8 %9 %10 Z\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%11\"/>")
-                   .arg(cx - bw * 0.14).arg(cy + bh * 0.38)
+        svg += QStringLiteral("<path d=\"M %1 %2 Q %3 %4 %5 %6 Q %7 %8 %9 %10 Z\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%11\" stroke-linejoin=\"round\"/>")
+                   .arg(cx - bw * 0.14).arg(cy + bh * 0.34)
                    .arg(cx - bw * 0.22).arg(cy + bh * 0.62)
                    .arg(cx - bw * 0.28).arg(cy + bh * 0.78)
                    .arg(cx - bw * 0.06).arg(cy + bh * 0.58)
-                   .arg(cx + bw * 0.06).arg(cy + bh * 0.42)
+                   .arg(cx + bw * 0.06).arg(cy + bh * 0.38)
                    .arg(strokeW);
+        svg += QStringLiteral("<ellipse cx=\"%1\" cy=\"%2\" rx=\"%3\" ry=\"%4\" fill=\"#ffffff\" stroke=\"#000000\" stroke-width=\"%5\"/>")
+                   .arg(cx).arg(cy).arg(rx).arg(ry).arg(strokeW);
+        svg += QStringLiteral("<path d=\"M %1 %2 Q %3 %4 %5 %6 Q %7 %8 %9 %10 Z\" fill=\"#ffffff\" stroke=\"none\"/>")
+                   .arg(cx - bw * 0.13).arg(cy + bh * 0.34)
+                   .arg(cx - bw * 0.21).arg(cy + bh * 0.60)
+                   .arg(cx - bw * 0.26).arg(cy + bh * 0.73)
+                   .arg(cx - bw * 0.07).arg(cy + bh * 0.56)
+                   .arg(cx + bw * 0.05).arg(cy + bh * 0.38);
     } else if (bubbleType == 1) {
         // Thought cloud (editable circles)
         const int bumps = 12;
@@ -360,12 +387,16 @@ inline void generateActionLines(KisViewManager *vm, bool radialFocus)
 inline void applyLayerBorderEffect(KisViewManager *vm, int strokePx, const QColor &borderColor)
 {
     if (!vm || !vm->image() || !vm->activeNode() || !vm->activeNode()->paintDevice()) {
+        QMessageBox::information(nullptr, QStringLiteral("Efecto de Borde — Marina Studio"),
+                                 QStringLiteral("Abre un documento y selecciona una capa de pintura primero."));
         return;
     }
     KisImageSP img = vm->image();
     KisPaintDeviceSP dev = vm->activeNode()->paintDevice();
     QRect bounds = dev->exactBounds().intersected(img->bounds());
     if (bounds.isEmpty()) {
+        QMessageBox::information(nullptr, QStringLiteral("Efecto de Borde — Marina Studio"),
+                                 QStringLiteral("La capa activa está vacía."));
         return;
     }
 
@@ -379,24 +410,27 @@ inline void applyLayerBorderEffect(KisViewManager *vm, int strokePx, const QColo
     const int minY = std::max(0, bounds.top() - r);
     const int maxY = std::min(src.height() - 1, bounds.bottom() + r);
     const QRgb borderRgb = borderColor.rgba();
+    const int r2 = r * r;
 
-    // Fast circular dilation for crisp manga/sticker outline
+    // Exact 1px-step circular dilation using scanlines (preserves 1px strokes cleanly)
     for (int y = minY; y <= maxY; ++y) {
+        const QRgb *curSrc = reinterpret_cast<const QRgb *>(src.constScanLine(y));
         QRgb *dstLine = reinterpret_cast<QRgb *>(out.scanLine(y));
         for (int x = minX; x <= maxX; ++x) {
-            if (qAlpha(src.pixel(x, y)) > 20) {
+            if (qAlpha(curSrc[x]) > 20) {
                 dstLine[x] = borderRgb;
                 continue;
             }
             bool hit = false;
-            for (int dy = -r; dy <= r && !hit; dy += 2) {
+            for (int dy = -r; dy <= r && !hit; ++dy) {
                 const int ny = y + dy;
                 if (ny < 0 || ny >= src.height()) continue;
+                const int maxDx = static_cast<int>(std::sqrt(static_cast<double>(r2 - dy * dy)));
                 const QRgb *srcLine = reinterpret_cast<const QRgb *>(src.constScanLine(ny));
-                for (int dx = -r; dx <= r; dx += 2) {
-                    if (dx * dx + dy * dy > r * r) continue;
-                    const int nx = x + dx;
-                    if (nx >= 0 && nx < src.width() && qAlpha(srcLine[nx]) > 20) {
+                const int xLo = std::max(0, x - maxDx);
+                const int xHi = std::min(src.width() - 1, x + maxDx);
+                for (int nx = xLo; nx <= xHi; ++nx) {
+                    if (qAlpha(srcLine[nx]) > 20) {
                         hit = true;
                         break;
                     }
@@ -420,6 +454,8 @@ inline void applyLayerBorderEffect(KisViewManager *vm, int strokePx, const QColo
 inline void applyBlueSketchTint(KisViewManager *vm)
 {
     if (!vm || !vm->image() || !vm->activeNode() || !vm->activeNode()->paintDevice()) {
+        QMessageBox::information(nullptr, QStringLiteral("Boceto Azul — Marina Studio"),
+                                 QStringLiteral("Abre un documento y selecciona una capa de pintura primero."));
         return;
     }
     KisImageSP img = vm->image();
@@ -439,7 +475,10 @@ inline void applyBlueSketchTint(KisViewManager *vm)
             }
         }
     }
+    KisTransaction txn(kundo2_i18n("Boceto Azul"), dev);
     dev->convertFromQImage(src, nullptr);
+    txn.commit(img->undoAdapter());
+    vm->activeNode()->setDirty(bounds);
     img->refreshGraphAsync();
 }
 

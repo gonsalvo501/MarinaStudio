@@ -248,7 +248,7 @@
   <div class="brand-row">
     <div>
       <div class="brand">Marina Studio</div>
-      <div class="brand-sub">Manual Oficial y Referencia · v2.9</div>
+      <div class="brand-sub">Manual Oficial y Referencia · v3.0</div>
     </div>
     <button class="theme-btn" id="themeToggle" title="Cambiar tema">Claro / Oscuro</button>
   </div>
@@ -277,6 +277,7 @@
       <summary>III. Herramientas y Pinceles <span>▾</span></summary>
       <a href="#herramientas">Caja de herramientas</a>
       <a href="#motores-pincel">Motores de pinceles y estabilizador</a>
+      <a href="#dibujo-pro">Kubelka-Munk, Cinta, Close &amp; Fill y Acuarela</a>
       <a href="#importar-sut">Importador nativo .sut</a>
     </details>
     <details class="nav-group">
@@ -288,31 +289,32 @@
     <details class="nav-group">
       <summary>V. Selección, Transformación y Warp <span>▾</span></summary>
       <a href="#selecciones">Selecciones y máscaras</a>
-      <a href="#puppet-warp">Transformar, Licuar y Puppet Warp</a>
+      <a href="#puppet-warp">Transformar, Licuar, Malla y Puppet Warp</a>
     </details>
     <details class="nav-group">
       <summary>VI. Vector Lineart y Reglas <span>▾</span></summary>
-      <a href="#vector-lineart">Vector Lineart e Intersecciones</a>
-      <a href="#asistentes">Reglas, perspectiva y simetría</a>
+      <a href="#vector-lineart">Entintado Vectorial Directo e Intersecciones</a>
+      <a href="#asistentes">Reglas Avanzadas, Perspectiva y Ojo de Pez</a>
     </details>
     <details class="nav-group">
       <summary>VII. Estudio Cómic y Manga EX <span>▾</span></summary>
-      <a href="#vinetas">Viñetas y carpetas enmascaradas</a>
-      <a href="#tramas-globos">Tramas, bocadillos y líneas</a>
-      <a href="#multipagina">Gestor multipágina de tomos</a>
+      <a href="#vinetas">Viñetas, Cuchilla Diagonal y Carpetas</a>
+      <a href="#tramas-globos">Tramas en Vivo, Globos, Guion y Líneas</a>
+      <a href="#multipagina">Story Editor EX, Libro 3D, PDF CMYK y Webtoon</a>
     </details>
     <details class="nav-group">
       <summary>VIII. Estudio 3D + LT y Sombreado <span>▾</span></summary>
-      <a href="#studio-3d">Maniquí 3D, huesos, .OBJ y LT</a>
-      <a href="#shading-assist">Sombreado Automático (Shading Assist)</a>
+      <a href="#studio-3d">Estudio 3D v3: Maniquí, Primitivas, Sombras y LT</a>
+      <a href="#shading-assist">Auto-Colorize Pro, Shading Assist y Color Match</a>
     </details>
     <details class="nav-group">
       <summary>IX. Animación 2D EX <span>▾</span></summary>
-      <a href="#animacion-timeline">Línea de tiempo, cebolla y curvas</a>
-      <a href="#xsheet-ffmpeg">Xsheet y exportación MP4/GIF</a>
+      <a href="#animacion-timeline">Línea de tiempo, cebolla y Mesa de Luz</a>
+      <a href="#xsheet-ffmpeg">Cámara 2D Animada, Xsheet y MP4/GIF</a>
     </details>
     <details class="nav-group">
-      <summary>X. Color, Formatos, Atajos y FAQ <span>▾</span></summary>
+      <summary>X. Productividad, Atajos y FAQ <span>▾</span></summary>
+      <a href="#productividad-pro">Timelapse, Search Layer, Modo Simple y Wi-Fi</a>
       <a href="#color-formatos">Gestión de color y formatos</a>
       <a href="#atajos">Lista completa de atajos</a>
       <a href="#faq">FAQ, solución de problemas y glosario</a>
@@ -375,11 +377,11 @@
     <table>
       <thead><tr><th>Zona</th><th>Paneles incluidos</th></tr></thead>
       <tbody>
-        <tr><td><strong>Barra superior</strong></td><td>Barra de comandos de solo iconos + <code>Animación</code>, <code>Claro/Oscuro</code>, <code>Importar .sut</code>, <code>Pro EX ▾</code>, <code>Migrar CSP</code>, <code>Guía</code> y <code>Layout CSP</code>.</td></tr>
+        <tr><td><strong>Barra superior</strong></td><td>Barra de comandos compacta + <code>Animación</code>, <code>Claro/Oscuro</code>, <code>Importar .sut</code>, <code>Pro EX ▾</code> (5 submenús), <code>Migrar CSP</code>, <code>Guía</code>, buscador y <code>Layout CSP</code>.</td></tr>
         <tr><td><strong>Izquierda exterior</strong></td><td><em>Paleta (Color Set)</em> arriba → <em>Tool Sliders</em> (Tamaño + Opacidad) en medio → <em>Brush Size</em> (cuadrícula de 5 columnas) abajo.</td></tr>
-        <tr><td><strong>Izquierda interior</strong></td><td><em>Opciones de herramienta</em> arriba → pestañas <em>Quick Access</em>, <em>Cómic / Manga</em>, <em>Estudio 3D + LT</em> y <em>Organizar</em> abajo.</td></tr>
+        <tr><td><strong>Izquierda interior</strong></td><td><em>Opciones de herramienta</em> arriba → pestañas <em>Accesos</em> (Quick Access), <em>Cómic</em>, <em>3D</em> (Estudio 3D + LT), <em>Macros</em> (Auto-Acciones) y <em>Story</em> (Editor Multipágina) abajo.</td></tr>
         <tr><td><strong>Derecha interior</strong></td><td><em>Caja de herramientas (Tool)</em> arriba → <em>Preajustes de pincel (Sub Tool)</em> con vista de trazos abajo.</td></tr>
-        <tr><td><strong>Derecha exterior</strong></td><td><em>Rueda de color</em> arriba → pestañas <em>Intermediate Color</em> y <em>Vista general (Navegador)</em> en medio → <em>Capas</em> abajo.</td></tr>
+        <tr><td><strong>Derecha exterior</strong></td><td><em>Rueda de color</em> arriba → pestañas <em>Mezcla</em> (Intermediate Color Kubelka-Munk), <em>Vista general</em>, <em>Ref</em> (Sub View) y <em>Assets</em> (Marina Assets Hub) en medio → <em>Capas</em> abajo.</td></tr>
       </tbody>
     </table>
     <div class="tip"><strong>Tema Oscuro / Claro instantáneo:</strong> pulsa el botón <code>Claro</code> / <code>Oscuro</code> en la barra superior para cambiar toda la interfaz sin reiniciar.</div>
@@ -435,6 +437,17 @@
     <p>En el panel <em>Opciones de herramienta</em> (con el pincel activo) selecciona el modo de suavizado: <strong>Ninguno</strong> (boceto rápido), <strong>Básico</strong>, <strong>Ponderado</strong> (equilibrado) o <strong>Estabilizador</strong> (máxima precisión para lineart de manga con retraso configurable).</p>
   </section>
 
+  <section class="doc-section" id="dibujo-pro" data-cat="Herramientas y Pinceles">
+    <h2>8B. Mezcla Kubelka-Munk, Pincel de Cinta, Close &amp; Fill y Borde Acuarela</h2>
+    <ul>
+      <li><strong>Mezcla Física Kubelka-Munk (Intermediate Color):</strong> el panel <em>Mezcla</em> interpola pigmentos con modelo sustractivo calibrado de identidad exacta (azul + amarillo genera verde natural en lugar de gris apagado, conservando exactos los colores puros de las 4 esquinas).</li>
+      <li><strong>Pincel de Cinta (Ribbon Brush):</strong> abre <em>Pro EX ▾ → Dibujo, Color y Deformación → Pincel de Cinta</em>. Elige entre Cadena Metálica, Encaje/Volante, Cremallera, Enredadera/Hojas o carga tu propia textura PNG transparente y dibuja curvas continuas deformadas a lo largo del trazo.</li>
+      <li><strong>Close &amp; Fill (Lazo Inteligente + Cierre de Huecos):</strong> rodea con el lazo cualquier zona de tu lineart; ajusta el parámetro <em>Cerrar huecos (px)</em> para evitar fugas en líneas ligeramente abiertas y rellena sin salirte de la tinta.</li>
+      <li><strong>Rellenar Micro-Huecos (1 Clic):</strong> detecta automáticamente píxeles vacíos rodeados por color en las esquinas agudas del lineart y los rellena de forma reversible con <kbd>Ctrl+Z</kbd>.</li>
+      <li><strong>Efecto Borde de Acuarela:</strong> genera en 1 clic una capa independiente en modo <em>Multiplicar</em> con acumulación realista de pigmento en los contornos de tu capa pintada.</li>
+    </ul>
+  </section>
+
   <section class="doc-section" id="importar-sut" data-cat="Herramientas y Pinceles">
     <h2>9. Importador nativo de pinceles .sut</h2>
     <p>Marina Studio lee directamente archivos <code>.sut</code> de Clip Studio Paint:</p>
@@ -488,109 +501,129 @@
   </section>
 
   <section class="doc-section" id="puppet-warp" data-cat="Selecciones y Deformación">
-    <h2>14. Transformar, Licuar y Deformación de Marioneta (Puppet Warp)</h2>
+    <h2>14. Transformar, Licuar 4 Modos, Malla Configurable y Puppet Warp</h2>
     <ul>
-      <li><strong>Transformación (<kbd>Ctrl+T</kbd>):</strong> en <em>Opciones de herramienta</em> puedes cambiar entre <em>Libre</em>, <em>Perspectiva</em>, <em>Malla (Warp)</em>, <em>Jaula (Cage)</em> y <em>Licuar (Liquify)</em>.</li>
-      <li><strong>Deformación de Marioneta / Licuar Multicapa (Puppet Warp):</strong> abre <strong>Pro EX ▾ → Deformación de Marioneta / Licuar Multicapa</strong>. Coloca pines sobre tu dibujo, arrástralos en tiempo real y marca <strong>Licuar Multicapa</strong> si quieres aplicar la misma deformación simultáneamente a <em>todas las capas visibles</em>.</li>
+      <li><strong>Transformación (<kbd>Ctrl+T</kbd>):</strong> en <em>Opciones de herramienta</em> alterna entre <em>Libre</em>, <em>Perspectiva</em>, <em>Malla</em>, <em>Jaula</em> y <em>Licuar</em>.</li>
+      <li><strong>Licuar 4 Modos &amp; Malla Configurable (3×3 a 10×10):</strong> abre <em>Pro EX ▾ → Dibujo, Color y Deformación → Licuar 4 Modos / Malla Configurable</em>. La primera pestaña ofrece <strong>Empujar, Expandir (Bloat), Pellizcar (Pinch) y Remolino Der/Izq</strong> con muestreo bilineal suave; la segunda permite deformar tu capa mediante una malla interactiva <strong>3×3, 5×5, 8×8 o 10×10</strong> renderizada a resolución completa.</li>
+      <li><strong>Deformación de Marioneta / Licuar Multicapa (Puppet Warp):</strong> coloca pines sobre tu dibujo, arrástralos en tiempo real con muestreo bilineal y marca <strong>Licuar Multicapa</strong> para deformar todas las capas visibles a la vez (reversible con <kbd>Ctrl+Z</kbd>).</li>
     </ul>
   </section>
 
   <!-- VI. VECTOR LINEART Y REGLAS -->
   <section class="doc-section" id="vector-lineart" data-cat="Vector Lineart y Reglas">
-    <h2>15. Vector Lineart y Borrador por Intersecciones</h2>
-    <p>Abre <strong>Pro EX ▾ → Vector Lineart (Borrador por Intersecciones)</strong> para entintar con la mecánica clásica de vectores de manga:</p>
+    <h2>15. Entintado Vectorial Directo en Lienzo y Borrador por Intersecciones</h2>
+    <p>Abre <strong>Pro EX ▾ → Entintado Vectorial y Reglas → Entintado Vectorial Directo en Lienzo</strong> (o la ventana completa <em>Vector Lineart</em>):</p>
     <ul>
-      <li><strong>Pluma Vector:</strong> dibuja trazos limpios con grosor configurable.</li>
-      <li><strong>Borrador por Intersecciones:</strong> haz clic o pasa el cursor sobre cualquier línea que sobresalga de un cruce; el motor calcula el punto exacto de intersección y elimina solo el sobrante.</li>
-      <li><strong>+ Engrosar / - Adelgazar:</strong> pasa el cursor por cualquier tramo de una línea ya dibujada para modular su grosor localmente.</li>
-      <li><strong>Volcar Capa Vector (Editable) / Raster:</strong> vuelca tus trazos como una <strong>capa vectorial SVG nativa editable por nodos</strong> directamente en el lienzo principal (o como capa raster en alta resolución).</li>
+      <li><strong>Overlay Transparente en Coordenadas de Imagen:</strong> dibuja directamente sobre tu lienzo con <strong>presión real de tableta gráfica</strong>, persistencia automática en JSON por documento y paso directo de rueda/botón central para hacer zoom y paneo sin desalinear los trazos.</li>
+      <li><strong>Borrador por Intersecciones y Borrar Trazo:</strong> proyecta el clic sobre el segmento exacto y recorta limpiamente el sobrante hasta el cruce más cercano, o borra el trazo completo en un toque.</li>
+      <li><strong>Pellizcar (Pinch), Conectar, Simplificar y Cambio de Punta:</strong> moldea curvas como alambre flexible, suelda extremos de trazos distintos, reduce nodos redundantes con suavizado Chaikin y cambia el estilo (G-Pen, Lápiz, Caligráfica, Punteado, Acuarela) en vivo.</li>
+      <li><strong>Exportación SVG con Grosor Variable Real:</strong> al pulsar <em>Guardar SVG</em> vuelca los trazos como contornos vectoriales editables preservando la modulación de presión y grosor.</li>
     </ul>
   </section>
 
   <section class="doc-section" id="asistentes" data-cat="Vector Lineart y Reglas">
-    <h2>16. Reglas, Asistentes de Perspectiva y Simetría</h2>
+    <h2>16. Reglas Avanzadas Imantadas (Perspectiva, Ojo de Pez, Paralelas y Spline)</h2>
+    <p>Abre <strong>Pro EX ▾ → Entintado Vectorial y Reglas → Reglas Avanzadas</strong> para insertar en 1 clic asistentes nativos imantados calibrados al DPI real del documento:</p>
     <ul>
-      <li><strong>Asistentes de perspectiva:</strong> selecciona la herramienta <em>Asistente</em> para colocar puntos de fuga (1, 2 o 3 puntos), cuadrículas de perspectiva, elipses concéntricas o líneas paralelas; activa <em>Ajustar a asistentes</em> en las opciones del pincel para que tus trazos sigan las guías automáticamente.</li>
-      <li><strong>Simetría horizontal / vertical y multipincel:</strong> activa los botones de espejo en la barra superior o usa la herramienta <em>Multipincel</em> para dibujar mandalas, rostros simétricos y ornamentos.</li>
+      <li><strong>Perspectiva de 1, 2 y 3 puntos</strong> y <strong>Plano de 4 puntos (Cuadrícula)</strong>.</li>
+      <li><strong>Perspectiva Ojo de Pez (Fisheye)</strong>, <strong>Líneas Paralelas</strong>, <strong>Elipses Concéntricas</strong> y <strong>Curva Especial (Spline)</strong>.</li>
+      <li>Activa <em>Ajustar a asistentes</em> en las opciones del pincel para que tus trazos sigan las reglas automáticamente, o pulsa <em>Limpiar Todas las Reglas</em> para despejar el lienzo.</li>
     </ul>
   </section>
 
   <!-- VII. CÓMIC Y MANGA EX -->
   <section class="doc-section" id="vinetas" data-cat="Cómic y Manga EX">
-    <h2>17. Viñetas automáticas y Carpetas Enmascaradas</h2>
-    <p>En la pestaña <strong>Cómic / Manga</strong> puedes generar estructuras completas de página en 1 clic:</p>
+    <h2>17. Viñetas, Cuchilla Diagonal (Divide Frame Border) y Carpetas Enmascaradas</h2>
     <ul>
-      <li><strong>Marco 1×1, 2×2, 3×2 Manga y 1×3 Tira:</strong> dibuja el marco de viñetas con el grosor de borde elegido.</li>
-      <li><strong>Carpetas Enmascaradas (2×2):</strong> crea 4 grupos independientes (<code>Viñeta 1..4</code>), cada uno con su base blanca y capa de dibujo con recorte alfa activado para que tus trazos nunca se salgan del borde de su viñeta.</li>
+      <li><strong>Cuadrículas automáticas (pestaña Cómic):</strong> crea marcos <em>1×1, 2×2, 3×2 Manga, 1×3 Tira</em> o <em>Carpetas Enmascaradas (2×2)</em> con recorte alfa en cada viñeta.</li>
+      <li><strong>Cuchilla de Viñetas Diagonal:</strong> abre <em>Pro EX ▾ → Cómic / Manga Editorial EX → Cuchilla de Viñetas Diagonal</em>. Arrastra líneas rectas o diagonales sobre el lienzo proporcional a tu página para dividir solo las viñetas cruzadas con medianil exacto y volcar una capa vectorial SVG editable.</li>
     </ul>
   </section>
 
   <section class="doc-section" id="tramas-globos" data-cat="Cómic y Manga EX">
-    <h2>18. Tramas (Screentones), Bocadillos y Líneas de acción</h2>
+    <h2>18. Tramas en Vivo (Live Tone), Globos Inteligentes, Guion y Líneas de acción</h2>
     <ul>
-      <li><strong>Tramas en 1 clic:</strong> elige entre <em>Puntos 45° (Manga)</em>, <em>Líneas horizontales</em>, <em>Diagonal 45°</em> o <em>Trama cruzada</em>, ajusta paso y grosor, y aplícala sobre tu selección activa o sobre la página completa.</li>
-      <li><strong>Bocadillos:</strong> genera en 1 clic <em>Globo Óvalo con cola</em>, <em>Nube de pensamiento</em>, <em>Grito / Explosión</em> o <em>Caja de narración</em> en una capa nueva lista para mover con <kbd>K</kbd> o escalar con <kbd>Ctrl+T</kbd>.</li>
-      <li><strong>Líneas de acción:</strong> genera <em>Líneas de enfoque radiales</em> (impacto manga) o <em>Líneas de velocidad horizontales</em> en una capa transparente dedicada.</li>
+      <li><strong>Trama Manga No Destructiva (Live Tone):</strong> abre <em>Pro EX ▾ → Cómic / Manga Editorial EX → Trama Manga No Destructiva</em> para convertir cualquier capa pintada en grises en semitonos (Puntos, Líneas, Cruzado o Ruido) con ajuste de frecuencia y ángulo manteniendo intacta la capa gris fuente.</li>
+      <li><strong>Tramas rápidas (Screentones):</strong> en la pestaña <em>Cómic</em> aplica tramas respetando exactamente selecciones a mano alzada (lazo/varita).</li>
+      <li><strong>Globo Inteligente y Guion → Globos Automáticos:</strong> escribe texto horizontal o <strong>Texto Vertical Manga (Der→Izq)</strong>, elige tipografía, estilo (Óvalo, Pensamiento, Grito, Narración) y dirección de cola, o pega el guion completo de la página para distribuir todos los bocadillos de una vez.</li>
+      <li><strong>Líneas de acción:</strong> genera <em>Líneas de enfoque radiales</em> o <em>Líneas de velocidad horizontales</em> en 1 clic.</li>
     </ul>
   </section>
 
   <section class="doc-section" id="multipagina" data-cat="Cómic y Manga EX">
-    <h2>19. Gestor Multipágina de Cómic / Manga EX</h2>
-    <p>Abre <strong>Pro EX ▾ → Gestor Multipágina Cómic / Manga EX</strong> para administrar capítulos y tomos completos:</p>
+    <h2>19. Story Editor EX, Vista Libro 3D, PDF CMYK Imprenta y Exportador Webtoon</h2>
+    <p>Usa la pestaña <strong>Story</strong> en la columna izquierda interior para gestionar tomos y capítulos completos:</p>
     <ul>
-      <li>Selecciona la carpeta de tu historia (por defecto <code>Documentos/MarinaStudio_Comics</code>).</li>
-      <li>Pulsa <strong>+ Nueva Página Manga B4</strong> para crear páginas numeradas automáticamente (<code>Pagina_01.kra</code>, <code>Pagina_02.kra</code>...) a 600 dpi.</li>
-      <li>Haz doble clic sobre cualquier página del listado para abrirla y editarla al instante.</li>
+      <li><strong>Proyecto multipágina sin pérdida:</strong> guarda cada página en formato nativo <code>.kra</code> (conservando todas tus capas, vectores y tramas) junto a su miniatura instantánea, con numeración segura que nunca sobrescribe páginas al borrar o reordenar.</li>
+      <li><strong>Vista Previa Libro 3D:</strong> pulsa <em>Libro 3D</em> para hojear tus dobles páginas con encuadernado Manga (Der→Izq) o Cómic (Izq→Der) y sombra realista de lomo.</li>
+      <li><strong>PDF de Imprenta y Simulación CMYK:</strong> pulsa <em>PDF Imprenta</em> para exportar al tamaño físico exacto de tu proyecto, con casillas opcionales de marcas de corte, numeración y <strong>simulación CMYK de imprenta (TAC ≤ 300%)</strong>.</li>
+      <li><strong>Exportador Webtoon:</strong> corta automáticamente todo el capítulo en tiras verticales numeradas <code>800×1280 px</code> listas para publicar.</li>
     </ul>
   </section>
 
   <!-- VIII. ESTUDIO 3D Y SHADING -->
   <section class="doc-section" id="studio-3d" data-cat="Estudio 3D y Sombreado">
-    <h2>20. Estudio 3D articulado, modelos .OBJ y Conversión a Lineart (LT)</h2>
-    <p>Abre la pestaña <strong>Estudio 3D + LT</strong> en la columna izquierda interior:</p>
+    <h2>20. Estudio 3D v3: Maniquí Esculpido, Primitivas, Sombras, Expresiones y LT</h2>
+    <p>Abre la pestaña <strong>3D</strong> en la columna izquierda interior (o pulsa <code>⛶</code> para abrirlo en ventana grande flotante):</p>
     <ul>
-      <li><strong>Maniquí 3D con IK por ratón:</strong> arrastra directamente los <strong>puntos azules IK</strong> de cabeza, manos y pies con el ratón para posar el maniquí en tiempo real, usa las 5 poses rápidas, o pulsa <strong>Escáner Foto → Pose</strong> para estimar la pose desde una foto de referencia.</li>
-      <li><strong>Cargar modelos .OBJ / .STL e iluminación PBR:</strong> importa mallas <code>.obj</code> o <code>.stl</code> con iluminación difusa + especular + luz de borde (Fresnel), y ajusta <em>Perspectiva Manga (FOV)</em> y <em>Luz °</em>.</li>
-      <li><strong>Cámara y luz:</strong> arrastra con el ratón para orbitar 360°, usa la rueda para zoom y mueve el deslizador de <em>Luz °</em>.</li>
-      <li><strong>Estampar 3D / Lineart (LT):</strong> vuelca el render sombreado a una capa nueva o extrae automáticamente líneas negras limpias sobre fondo transparente mediante detección de bordes Sobel.</li>
+      <li><strong>Maniquí Esculpido Multi-Personaje (50 huesos + 5 dedos):</strong> malla humana continua CC0 con oclusión ambiental (AO), poses predefinidas, <strong>biblioteca JSON de poses</strong>, deshacer pose, espejar pose, <strong>colisión automática con el suelo</strong>, <strong>gizmos X/Y/Z arrastrables</strong> e interacción IK relativa a la cámara.</li>
+      <li><strong>Cabeza 3D Paramétrica, Expresiones y Zonas Corporales:</strong> ajusta género, músculo, peso, altura, tamaño de cabeza, mandíbula, cráneo, nariz, hombros, cintura, cadera, piernas y 4 expresiones faciales (Neutral, Sonrisa, Sorpresa, Enfado).</li>
+      <li><strong>Primitivas 3D, Texturas UV y Modelos Externos:</strong> añade Cubos, Esferas, Columnas y Paredes con cuadrícula de proporción y texturas PNG con corrección de perspectiva, o importa <code>.OBJ</code>, <code>.STL</code> y <code>.GLB</code> en la misma escena compartiendo Z-buffer y sombras proyectadas en el suelo.</li>
+      <li><strong>Estampar 3D, Extraer LT y Regla Persp.:</strong> vuelca la escena sombreada o el <strong>Lineart LT por Z-Buffer + Normales</strong> ajustado proporcionalmente al tamaño real de tu lienzo, o crea reglas de perspectiva reales alineadas con la cámara 3D.</li>
+      <li><strong>Webcam Pose (Opcional):</strong> pulsa <code>📷</code> si tienes Python + OpenCV + MediaPipe para trasladar tu pose frente a la cámara al maniquí.</li>
     </ul>
   </section>
 
   <section class="doc-section" id="shading-assist" data-cat="Estudio 3D y Sombreado">
-    <h2>21. Sombreado Automático (Shading Assist) y Coloreado Automático (Auto-Colorize)</h2>
-    <p><strong>Sombreado Automático:</strong> selecciona tu capa de color base y abre <strong>Pro EX ▾ → Sombreado Automático</strong>. Define ángulo de luz, profundidad y tono para generar automáticamente una capa de sombra en modo <em>Multiplicar</em>.</p>
-    <p><strong>Coloreado Automático (Auto-Colorize):</strong> selecciona tu capa de lineart y abre <strong>Pro EX ▾ → Coloreado Automático</strong>. Haz clic dentro de las regiones cerradas con la paleta rápida (Piel, Pelo, Ojos, Ropa, Fondo o color libre) para propagar color plano limpio y crear automáticamente una capa <em>Color Base (Auto)</em> debajo del lineart.</p>
+    <h2>21. Auto-Colorize Pro, Sombreado Automático y Color Match CIE L*a*b*</h2>
+    <ul>
+      <li><strong>Auto-Colorize Pro (Trazos Guía + Volumen):</strong> en <em>Pro EX ▾ → Dibujo, Color y Deformación</em>, pinta trazos rápidos de color guía sobre tu lineart para propagar el color base y generar automáticamente <strong>3 capas editables</strong>: <em>Color Base</em>, <em>Sombra Volumétrica (Multiplicar)</em> y <em>Luz / Brillo Rim (Pantalla)</em>.</li>
+      <li><strong>Sombreado Automático (Shading Assist):</strong> define ángulo de luz, profundidad y tono sobre tu capa de color base para crear una capa de sombra en modo <em>Multiplicar</em>.</li>
+      <li><strong>Color Match CIE L*a*b*:</strong> elige cualquier fotografía o ilustración de referencia y transfiere perceptualmente su paleta y atmósfera a tu capa con vista previa en vivo, deslizador de intensidad y opción de conservar luminosidad.</li>
+    </ul>
   </section>
 
   <!-- IX. ANIMACIÓN 2D EX -->
   <section class="doc-section" id="animacion-timeline" data-cat="Animación 2D EX">
-    <h2>22. Animación 2D EX: Línea de tiempo, Piel de cebolla y Curvas</h2>
-    <p>Pulsa el botón <strong>Animación</strong> en la barra superior (o crea un documento desde la tarjeta <em>Animación 2D EX</em>) para desplegar el espacio de animación sin límite de fotogramas:</p>
+    <h2>22. Animación 2D EX: Línea de tiempo, Piel de cebolla y Mesa de Luz (Light Table)</h2>
+    <p>Pulsa <strong>Animación</strong> en la barra superior para desplegar el espacio de animación sin límite de fotogramas:</p>
     <ul>
-      <li><strong>Línea de tiempo:</strong> crea fotogramas clave vacíos o duplicados en cualquier capa, arrastra fotogramas para ajustar el ritmo (<em>timing</em>) y añade pistas de audio sincronizadas.</li>
-      <li><strong>Piel de cebolla (Onion Skin):</strong> activa el icono de bombilla en tu capa para ver los fotogramas anteriores en rojo y los posteriores en verde con opacidad ajustable.</li>
-      <li><strong>Curvas de animación:</strong> anima opacidad y transformaciones suaves con curvas Bézier entre fotogramas clave.</li>
+      <li><strong>Línea de tiempo y Piel de cebolla:</strong> gestiona fotogramas clave, pistas de audio y cebolla en rojo/verde con curvas de animación.</li>
+      <li><strong>Mesa de Luz de Animación (Light Table):</strong> abre <em>Pro EX ▾ → Animación 2D EX → Mesa de Luz</em> para superponer dos fotogramas clave no consecutivos (Frame A en azul y Frame B en rojo) con desplazamiento X/Y y rotación como capa guía translúcida para intercalar.</li>
     </ul>
   </section>
 
   <section class="doc-section" id="xsheet-ffmpeg" data-cat="Animación 2D EX">
-    <h2>23. Cámara 2D Visual, Hoja de Exposición (Xsheet) y Exportación MP4 / GIF</h2>
-    <p><strong>Cámara 2D Visual:</strong> abre <strong>Pro EX ▾ → Cámara 2D Visual (Zoom / Paneo MP4)</strong> para definir encuadre inicial (verde) y final (azul), zoom (1×–3×), paneo X/Y y suavizado <em>Ease-In-Out</em>, exportando directamente el clip MP4 con el <code>ffmpeg.exe</code> integrado.</p>
-    <p><strong>Hoja de Exposición (Xsheet):</strong> abre <strong>Pro EX ▾ → Hoja de Exposición (Xsheet) y Exportar MP4/GIF</strong> para navegar fotograma a fotograma en formato vertical tradicional y lanzar el render de animación completo.</p>
-    <div class="tip"><strong>FFmpeg ya integrado:</strong> Marina Studio incluye y autoconfigura <code>ffmpeg.exe</code> al arrancar. Puedes exportar directamente a <strong>MP4 (H.264)</strong>, <strong>GIF animado</strong>, <strong>WebM</strong> o secuencia de PNG sin instalar nada externo.</div>
+    <h2>23. Cámara 2D Animada, Hoja de Exposición (Xsheet) y Exportación MP4 / GIF</h2>
+    <ul>
+      <li><strong>Cámara 2D Animada en Vivo (Curvas Bézier + MP4):</strong> abre <em>Pro EX ▾ → Animación 2D EX → Cámara 2D Animada en Vivo</em>. Define zoom, paneo X/Y y rotación de inicio y fin con curvas Bézier (Lineal, Ease-In-Out, Ease-Out), avanza automáticamente los fotogramas reales de tu animación y exporta en Full HD 1080p, 720p o resolución nativa con <code>ffmpeg.exe</code> integrado.</li>
+      <li><strong>Hoja de Exposición (Xsheet):</strong> sincronizada con los fotogramas clave reales de la capa activa; haz clic para saltar al fotograma y doble clic para crear o quitar fotogramas clave.</li>
+    </ul>
+    <div class="tip"><strong>FFmpeg integrado:</strong> Marina Studio incluye y autoconfigura <code>ffmpeg.exe</code> al arrancar para exportar directamente a <strong>MP4 (H.264)</strong>, <strong>GIF animado</strong>, <strong>WebM</strong> o secuencia de PNG.</div>
   </section>
 
-  <!-- X. COLOR, FORMATOS, ATAJOS Y FAQ -->
-  <section class="doc-section" id="color-formatos" data-cat="Color, Formatos y Atajos">
-    <h2>24. Gestión de color y Formatos compatibles</h2>
+  <!-- X. PRODUCTIVIDAD, COLOR, ATAJOS Y FAQ -->
+  <section class="doc-section" id="productividad-pro" data-cat="Productividad y Estudio">
+    <h2>24. Timelapse MP4, Buscador de Capas, Modo Simple, Sub View y Compañero Wi-Fi</h2>
+    <ul>
+      <li><strong>Grabación Timelapse Automática (MP4 15s / 30s / 60s):</strong> abre <em>Pro EX ▾ → Productividad y Estudio → Grabación Timelapse</em>. Captura limpiamente el lienzo completo en segundo plano (sin grabar menús ni zoom y sin congelar el dibujo) y exporta vídeo en formato <strong>Original 1080p</strong>, <strong>1:1 Cuadrado (Instagram)</strong> o <strong>9:16 Vertical (TikTok/Reels)</strong>.</li>
+      <li><strong>Buscador y Filtro de Capas (Search Layer):</strong> filtra documentos grandes al instante por nombre o tipo (Pintura, Vector, Grupo, Ocultas, Bloqueadas) y salta a la capa con doble clic.</li>
+      <li><strong>Modo Simple (Interfaz Minimalista):</strong> oculta paneles secundarios dejando solo Herramientas, Color y Capas; vuelve a pulsarlo para restaurar limpiamente tus 4 columnas.</li>
+      <li><strong>Modo Compañero Móvil Wi-Fi (Protegido con PIN):</strong> inicia un servidor táctil local en el puerto <code>8787</code> con token PIN aleatorio de 6 dígitos para controlar Deshacer/Rehacer, Pincel, Borrador, Cuentagotas, Voltear, Zoom, Tamaño, Color y Guardar desde el navegador de tu móvil o tablet.</li>
+      <li><strong>Sub View (pestaña Ref), Auto-Acciones (pestaña Macros) y Marina Assets Hub (pestaña Assets):</strong> visor de referencias con cuentagotas y extractor de paleta de 12 colores, grabador JSON de macros y catálogo integrado con arrastrar y soltar archivos <code>.sut</code>, <code>.kpp</code> y <code>.abr</code>.</li>
+    </ul>
+  </section>
+
+  <section class="doc-section" id="color-formatos" data-cat="Productividad y Estudio">
+    <h2>25. Gestión de color y Formatos compatibles</h2>
     <ul>
       <li><strong>Espacios de color:</strong> RGB, CMYK (imprenta), Lab, Escala de grises, XYZ y YCbCr en 8, 16 y 32 bits flotantes (HDR) con perfiles ICC y <em>Soft Proofing</em> (<kbd>Ctrl+Y</kbd>).</li>
       <li><strong>Formatos soportados:</strong> <code>.kra</code> (nativo completo), <code>.psd</code> (Photoshop/CSP), <code>.ora</code>, <code>.png</code>, <code>.jpg</code>, <code>.webp</code>, <code>.tiff</code>, <code>.exr</code>, <code>.pdf</code>, <code>.svg</code>, <code>.gif</code>, <code>.mp4</code>, <code>.sut</code> (pinceles) y <code>.obj</code> (3D).</li>
     </ul>
   </section>
 
-  <section class="doc-section" id="atajos" data-cat="Color, Formatos y Atajos">
-    <h2>25. Lista completa de atajos de teclado</h2>
+  <section class="doc-section" id="atajos" data-cat="Productividad y Estudio">
+    <h2>26. Lista completa de atajos de teclado</h2>
     <table>
       <thead><tr><th>Categoría</th><th>Acción</th><th>Atajo</th></tr></thead>
       <tbody>
@@ -609,7 +642,7 @@
   </section>
 
   <section class="doc-section" id="faq" data-cat="FAQ y Glosario">
-    <h2>26. Preguntas frecuentes, Solución de problemas y Glosario</h2>
+    <h2>27. Preguntas frecuentes, Solución de problemas y Glosario</h2>
     <h3>El lápiz no tiene presión o el trazo sale desplazado</h3>
     <p>Abre <em>Preferencias → Configurar Marina Studio → Ajustes de la tableta</em> y cambia entre <strong>WinTab</strong> y <strong>Windows 8+ Pointer Input</strong>, luego reinicia Marina Studio.</p>
     <h3>El lienzo va lento en archivos muy grandes</h3>
@@ -622,27 +655,6 @@
       <li><strong>Conversión LT:</strong> extracción automática de líneas (<em>Lineart</em>) y tonos a partir de un modelo 3D.</li>
       <li><strong>Screentone (Trama):</strong> patrón de puntos o líneas usado en manga para simular grises en impresión blanco y negro.</li>
       <li><strong>Xsheet:</strong> hoja vertical de exposición usada en animación 2D tradicional para planificar fotogramas y diálogos.</li>
-    </ul>
-  </section>
-
-  <section class="doc-section" id="suite-pro-v112" data-cat="Herramientas Pro">
-    <h2>Suite Pro v1.7–v1.12 (3D Multi-Personaje, Sub View, Story EX, Assets Hub y Vector Pinch)</h2>
-    <p>Marina Studio incluye de serie herramientas profesionales gratuitas sin suscripciones ni límites:</p>
-    <ul>
-      <li><strong>Estudio 3D Esculpido Multi-Personaje (v1.7–v1.9):</strong> malla humana continua CC0 (27.036 triángulos), esqueleto LBS de 50 huesos con <strong>5 dedos articulados por mano</strong> y 6 presets de mano, morphs (Masculino, Femenino, Anime, Músculo, Peso, Altura, Cabeza), escena con múltiples personajes y modelos <code>.OBJ / .STL / .GLB</code> compartiendo Z-buffer real, <strong>gizmos X/Y/Z arrastrables</strong>, <strong>Regla de Perspectiva 3D real</strong> sobre el lienzo y extracción LT por Z-Buffer + Normales.</li>
-      <li><strong>Sub View + Auto-Acciones + Licuar Multicapa (v1.8):</strong> panel de referencias con zoom/rotación/volteo, cuentagotas directo al pincel y extractor automático de paleta de 12 colores; grabador JSON de macros con 8 acciones pro y <strong>Licuar Multicapa en Vivo</strong> sobre el lienzo principal.</li>
-      <li><strong>Cómic Multipágina Story Editor EX (v1.10):</strong> proyectos de capítulo con cuadrícula de miniaturas, vista en <strong>Doble Página (Spread Manga Der→Izq o Izq→Der)</strong>, exportador 1-clic a <strong>PDF de imprenta</strong> con marcas de corte y <strong>Exportador Webtoon</strong> con cortes automáticos 800×1280.</li>
-      <li><strong>Marina Assets Hub + Pinceles .sut Duales (v1.11):</strong> catálogo integrado con buscador, categorías, instalación en 1 clic sin cuenta, arrastrar y soltar archivos, importador <code>.sut</code> con pincel dual <code>MaskedBrush</code> + textura de papel, y marco de Cámara 2D 16:9.</li>
-      <li><strong>Entintado Vectorial Directo en Lienzo (v2.4):</strong> overlay vectorial transparente sobre el lienzo principal con <strong>presión real de tableta</strong>, borrador por intersecciones, <strong>Pellizcar (Pinch)</strong>, <strong>Conectar extremos</strong> y volcado a capa SVG editable.</li>
-      <li><strong>Suite Marina Studio v2.0–v2.9 (Paridad Completa Pro/EX):</strong>
-        <ul>
-          <li><strong>Dibujo y Color Físico (v2.5):</strong> mezcla física perceptiva <strong>Kubelka-Munk</strong> en <em>Intermediate Color</em> (azul+amarillo → verde natural), <strong>Pincel de Cinta (Ribbon)</strong> interactivo (Cadena, Encaje, Cremallera, Hojas y PNG personalizado), <strong>Close &amp; Fill</strong> anti-desbordamiento, relleno automático de <strong>micro-huecos sin pintar</strong> y <strong>Efecto Borde de Acuarela</strong>.</li>
-          <li><strong>Entintado Vectorial Persistente y Reglas Pro (v2.6):</strong> trazos vectoriales guardados en JSON por proyecto, cambio de punta en vivo (G-Pen, Lápiz, Caligrafía, Discontinua, Acuarela), suavizado Chaikin, simplificación de nodos, borrador de línea completa y <strong>Suite de Reglas Avanzadas</strong> (1/2/3 puntos, Ojo de Pez, Paralelas, Elipses Concéntricas, Spline y Perspectiva 4 puntos).</li>
-          <li><strong>Estudio 3D v3 (v2.7):</strong> sombras proyectadas reales en el suelo según ángulo de luz, <strong>Primitivas 3D</strong> (Cubo, Esfera, Columna, Pared) con cuadrícula UV y carga de texturas PNG, <strong>expresiones faciales 3D</strong>, colisión automática con el suelo, escorzo Manga ajustable y biblioteca de poses JSON.</li>
-          <li><strong>Editorial Cómic EX (v2.8):</strong> <strong>Cuchilla de Viñetas Diagonal</strong> interactiva (corte poligonal exacto con medianil editable en SVG), <strong>Guion → Globos Automáticos</strong>, <strong>Previsualización de Encuadernación en Libro 3D</strong> y exportación <strong>PDF CMYK Imprenta</strong> (TAC ≤ 300%).</li>
-          <li><strong>Animación EX y Productividad (v2.9):</strong> <strong>Grabación Timelapse Automática</strong> en segundo plano sin interfaz (MP4 15s/30s/60s en Original, 1:1 y 9:16), <strong>Color Match CIE L*a*b*</strong> con vista previa, <strong>Buscador y Filtro de Capas (Search Layer)</strong>, <strong>Mesa de Luz de Animación (Light Table)</strong>, <strong>Licuar 4 Modos + Malla Configurable (3×3 a 10×10)</strong>, <strong>Modo Simple Minimalista</strong> y <strong>Modo Compañero Móvil Wi-Fi</strong> (puerto 8787).</li>
-        </ul>
-      </li>
     </ul>
   </section>
 </main>

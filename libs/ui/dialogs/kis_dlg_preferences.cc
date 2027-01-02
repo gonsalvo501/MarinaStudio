@@ -485,7 +485,7 @@ GeneralTab::GeneralTab(QWidget *_parent, const char *_name)
 
     grpRestartMessage->setPixmap(
         grpRestartMessage->style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(QSize(32, 32)));
-    grpRestartMessage->setText(i18n("You will need to Restart Krita for the changes to take an effect."));
+    grpRestartMessage->setText(QStringLiteral("Deberás reiniciar Marina Studio para que los cambios surtan efecto."));
 
     grpAndroidWarningMessage->setVisible(false);
     grpAndroidWarningMessage->setPixmap(
@@ -2214,7 +2214,7 @@ KisDlgPreferences::KisDlgPreferences(QWidget* parent, const char* name)
     : KPageDialog(parent)
 {
     Q_UNUSED(name);
-    setWindowTitle(i18n("Configure Krita"));
+    setWindowTitle(QStringLiteral("Configurar Marina Studio"));
     setStandardButtons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::RestoreDefaults);
 
     setFaceType(KPageDialog::List);

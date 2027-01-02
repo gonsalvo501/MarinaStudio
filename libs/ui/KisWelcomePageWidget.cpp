@@ -215,12 +215,8 @@ KisWelcomePageWidget::KisWelcomePageWidget(QWidget *parent)
         }
     }
 #elif defined Q_OS_WIN
-    if (!KisWindowsPackageUtils::isRunningInPackage() && !qEnvironmentVariableIsSet("STEAMAPPID")) {
- 		m_versionUpdater.reset(new KisManualUpdater());
-        KisUsageLogger::log("Non-store package - creating updater");
-    } else {
-        KisUsageLogger::log("detected appx or steam package - not creating the updater");
-    }
+    // Marina Studio manages releases via GitHub Releases; never invoke upstream Krita updater
+    KisUsageLogger::log("Marina Studio standalone build - upstream updater disabled");
 #else
 	// always create updater for MacOS
     m_versionUpdater.reset(new KisManualUpdater());
@@ -777,7 +773,7 @@ void KisWelcomePageWidget::slotSetUpdateStatus(KisUpdaterStatus updateStatus)
 
 void KisWelcomePageWidget::slotShowUpdaterErrorDetails()
 {
-    QMessageBox::warning(qApp->activeWindow(), i18nc("@title:window", "Krita"), m_updaterStatus.updaterOutput());
+    QMessageBox::warning(qApp->activeWindow(), QStringLiteral("Marina Studio"), m_updaterStatus.updaterOutput());
 }
 
 void KisWelcomePageWidget::updateVersionUpdaterFrame()
@@ -796,19 +792,15 @@ void KisWelcomePageWidget::updateVersionUpdaterFrame()
     if (m_updaterStatus.status() == UpdaterStatus::StatusID::UPDATE_AVAILABLE) {
         updaterFrame->setVisible(true);
         updaterFrame->setEnabled(true);
-        versionLabelText = i18n("New version of Krita is available.");
+        versionLabelText = QStringLiteral("Nueva versión de Marina Studio disponible.");
         versionNotificationLabel->setVisible(true);
         updateIcon->setIcon(KisIconUtils::loadIcon("update-medium"));
 
         if (m_versionUpdater->hasUpdateCapability()) {
             bnVersionUpdate->setVisible(true);
         } else {
-            // build URL for label
-            QString downloadLink = QString(" <a style=\"color: %1; text-decoration: underline\" href=\"%2?%3\">Download Krita %4</a>")
-                    .arg(blendedColor.name())
-                    .arg(m_updaterStatus.downloadLink())
-                    .arg(analyticsString + "version-update")
-                    .arg(m_updaterStatus.availableVersion());
+            QString downloadLink = QStringLiteral(" <a style=\"color: %1; text-decoration: underline\" href=\"https://github.com/gonsalvo501/MarinaStudio/releases\">Descargar Marina Studio</a>")
+                    .arg(blendedColor.name());
 
             versionLabelText.append(downloadLink);
         }

@@ -471,24 +471,25 @@ inline void runBuiltinAutoAction(const QString &id, KisMainWindow *win, KisViewM
         if (!viewManager->image() || !viewManager->activeNode() || !viewManager->activeNode()->paintDevice()) return;
         KisImageSP img = viewManager->image();
         const QRect rc = img->bounds();
-        QImage src = viewManager->activeNode()->paintDevice()->convertToQImage(nullptr, rc.x(), rc.y(), rc.width(), rc.height());
+        QImage src = viewManager->activeNode()->paintDevice()->convertToQImage(nullptr, rc.x(), rc.y(), rc.width(), rc.height()).convertToFormat(QImage::Format_ARGB32);
         QImage out(rc.size(), QImage::Format_ARGB32);
         out.fill(Qt::transparent);
         const int rad = std::max(4, std::min(16, rc.width() / 180));
+        const int r2 = rad * rad;
         for (int y = 0; y < rc.height(); ++y) {
+            const QRgb *cur = reinterpret_cast<const QRgb *>(src.constScanLine(y));
             QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
             for (int x = 0; x < rc.width(); ++x) {
-                if (qAlpha(src.pixel(x, y)) > 180) continue;
+                if (qAlpha(cur[x]) > 180) continue;
                 bool nearOpaque = false;
-                for (int dy = -rad; dy <= rad && !nearOpaque; dy += 2) {
+                for (int dy = -rad; dy <= rad && !nearOpaque; ++dy) {
                     const int ny = y + dy;
                     if (ny < 0 || ny >= rc.height()) continue;
+                    const int maxDx = static_cast<int>(std::sqrt(static_cast<double>(r2 - dy * dy)));
                     const QRgb *srow = reinterpret_cast<const QRgb *>(src.constScanLine(ny));
-                    for (int dx = -rad; dx <= rad; dx += 2) {
-                        const int nx = x + dx;
-                        if (nx >= 0 && nx < rc.width() && dx * dx + dy * dy <= rad * rad && qAlpha(srow[nx]) > 40) {
-                            nearOpaque = true; break;
-                        }
+                    const int x0 = std::max(0, x - maxDx), x1 = std::min(rc.width() - 1, x + maxDx);
+                    for (int nx = x0; nx <= x1; ++nx) {
+                        if (qAlpha(srow[nx]) > 40) { nearOpaque = true; break; }
                     }
                 }
                 if (nearOpaque) dst[x] = qRgba(255, 255, 255, 255);
@@ -496,17 +497,16 @@ inline void runBuiltinAutoAction(const QString &id, KisMainWindow *win, KisViewM
         }
         MarinaComicStudio::addQImageAsNewLayer(viewManager, out, QStringLiteral("Borde Sticker Blanco"));
     } else if (id == QLatin1String("bloom_glow")) {
-        trig(QStringLiteral("new_from_visible"));
-        if (KisNodeSP active = viewManager->activeNode()) {
-            active->setCompositeOpId(COMPOSITE_SCREEN);
-            active->setOpacity(static_cast<quint8>(0.42 * 255));
-            active->setName(QStringLiteral("Resplandor Bloom"));
-        }
+        // Direct synchronous C++ projection copy avoids async activeNode() race condition!
+        if (!viewManager->image() || !viewManager->image()->projection()) return;
+        QImage vis = viewManager->image()->projection()->convertToQImage(nullptr, viewManager->image()->bounds());
+        MarinaComicStudio::addQImageAsNewLayer(viewManager, vis, QStringLiteral("Resplandor Bloom"),
+                                               static_cast<quint8>(0.42 * 255), COMPOSITE_SCREEN);
     } else if (id == QLatin1String("blue_sketch")) {
         if (!viewManager->image() || !viewManager->activeNode() || !viewManager->activeNode()->paintDevice()) return;
         KisImageSP img = viewManager->image();
         const QRect rc = img->bounds();
-        QImage q = viewManager->activeNode()->paintDevice()->convertToQImage(nullptr, rc.x(), rc.y(), rc.width(), rc.height());
+        QImage q = viewManager->activeNode()->paintDevice()->convertToQImage(nullptr, rc.x(), rc.y(), rc.width(), rc.height()).convertToFormat(QImage::Format_ARGB32);
         for (int y = 0; y < q.height(); ++y) {
             QRgb *row = reinterpret_cast<QRgb *>(q.scanLine(y));
             for (int x = 0; x < q.width(); ++x) {
@@ -520,11 +520,12 @@ inline void runBuiltinAutoAction(const QString &id, KisMainWindow *win, KisViewM
         }
         MarinaComicStudio::addQImageAsNewLayer(viewManager, q, QStringLiteral("Boceto Azul"));
     } else if (id == QLatin1String("dup_multiply")) {
-        trig(QStringLiteral("duplicatelayer"));
-        if (KisNodeSP active = viewManager->activeNode()) {
-            active->setCompositeOpId(COMPOSITE_MULT);
-            active->setOpacity(static_cast<quint8>(0.65 * 255));
-        }
+        // Direct synchronous C++ copy of active layer avoids async duplicatelayer race condition!
+        if (!viewManager->image() || !viewManager->activeNode() || !viewManager->activeNode()->paintDevice()) return;
+        const QRect rc = viewManager->image()->bounds();
+        QImage copy = viewManager->activeNode()->paintDevice()->convertToQImage(nullptr, rc.x(), rc.y(), rc.width(), rc.height());
+        MarinaComicStudio::addQImageAsNewLayer(viewManager, copy, viewManager->activeNode()->name() + QStringLiteral(" (Multiplicar)"),
+                                               static_cast<quint8>(0.65 * 255), COMPOSITE_MULT);
     } else if (id == QLatin1String("flatten_copy")) {
         trig(QStringLiteral("new_from_visible"));
     } else if (id == QLatin1String("invert_clear")) {

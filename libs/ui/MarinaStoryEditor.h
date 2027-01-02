@@ -43,7 +43,9 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include "KisDocument.h"
 #include "KisMainWindow.h"
+#include "KisPart.h"
 #include "KisViewManager.h"
 #include "MarinaComicEditorialPro.h"
 #include "kis_image.h"
@@ -58,7 +60,16 @@ struct StoryProject {
     int pageWidth = 2100;
     int pageHeight = 2970;
     bool rightToLeft = true; // Manga default
-    QStringList pages;       // Relative filenames inside folder
+    int nextPageId = 1;      // Monotonic counter prevents ever overwriting deleted/existing pages
+    QStringList pages;       // Relative filenames (.kra or .png) inside folder
+
+    static QString previewPathFor(const QString &dir, const QString &rel) {
+        if (rel.endsWith(QLatin1String(".kra"), Qt::CaseInsensitive)) {
+            const QString png = dir + QLatin1Char('/') + QFileInfo(rel).completeBaseName() + QStringLiteral(".png");
+            if (QFile::exists(png)) return png;
+        }
+        return dir + QLatin1Char('/') + rel;
+    }
 
     bool saveManifest() const {
         if (folder.isEmpty()) return false;
@@ -67,6 +78,7 @@ struct StoryProject {
         o.insert(QStringLiteral("width"), pageWidth);
         o.insert(QStringLiteral("height"), pageHeight);
         o.insert(QStringLiteral("rtl"), rightToLeft);
+        o.insert(QStringLiteral("nextPageId"), nextPageId);
         QJsonArray arr;
         for (const QString &p : pages) arr.append(p);
         o.insert(QStringLiteral("pages"), arr);
@@ -90,7 +102,18 @@ struct StoryProject {
             const QString rel = v.toString();
             if (!rel.isEmpty()) pages.append(rel);
         }
+        nextPageId = std::max(o.value(QStringLiteral("nextPageId")).toInt(pages.size() + 1), pages.size() + 1);
         return true;
+    }
+
+    QString allocateUniqueBaseName() {
+        while (true) {
+            const QString base = QStringLiteral("page_%1").arg(nextPageId++, 3, 10, QLatin1Char('0'));
+            if (!QFile::exists(folder + QLatin1Char('/') + base + QStringLiteral(".png")) &&
+                !QFile::exists(folder + QLatin1Char('/') + base + QStringLiteral(".kra"))) {
+                return base;
+            }
+        }
     }
 };
 
@@ -112,12 +135,15 @@ inline QImage createBlankComicPage(int w, int h, int pageNum)
     return img;
 }
 
-inline bool exportChapterToPrintPdf(const StoryProject &proj, const QString &pdfPath, bool cropMarks, bool pageNumbers, bool cmykProof = true)
+inline bool exportChapterToPrintPdf(const StoryProject &proj, const QString &pdfPath, bool cropMarks, bool pageNumbers, bool cmykProof)
 {
     if (proj.pages.isEmpty() || pdfPath.isEmpty()) return false;
     QPdfWriter writer(pdfPath);
     writer.setResolution(300);
-    writer.setPageSize(QPageSize(QPageSize::A4));
+    // Match project's real physical page dimensions (300 dpi -> mm) instead of forcing A4!
+    const double wMm = std::max(80.0, (proj.pageWidth  / 300.0) * 25.4);
+    const double hMm = std::max(80.0, (proj.pageHeight / 300.0) * 25.4);
+    writer.setPageSize(QPageSize(QSizeF(wMm, hMm), QPageSize::Millimeter));
     writer.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout::Millimeter);
     QPainter painter(&writer);
     if (!painter.isActive()) return false;
@@ -125,7 +151,7 @@ inline bool exportChapterToPrintPdf(const StoryProject &proj, const QString &pdf
     const QRect pageRect = painter.viewport();
     for (int i = 0; i < proj.pages.size(); ++i) {
         if (i > 0) writer.newPage();
-        QImage pg(proj.folder + QLatin1Char('/') + proj.pages[i]);
+        QImage pg(StoryProject::previewPathFor(proj.folder, proj.pages[i]));
         if (pg.isNull()) continue;
         if (cmykProof) pg = MarinaComicEditorial::convertToCmykPrintProof(pg);
 
@@ -163,7 +189,7 @@ inline int exportChapterToWebtoonSlices(const StoryProject &proj, const QString 
     QVector<QImage> strips;
     int totalH = 0;
     for (const QString &rel : proj.pages) {
-        QImage pg(proj.folder + QLatin1Char('/') + rel);
+        QImage pg(StoryProject::previewPathFor(proj.folder, rel));
         if (pg.isNull()) continue;
         QImage s = pg.scaledToWidth(sliceW, Qt::SmoothTransformation);
         totalH += s.height();
@@ -192,59 +218,6 @@ inline int exportChapterToWebtoonSlices(const StoryProject &proj, const QString 
         slice.save(fname, "PNG");
     }
     return count;
-}
-
-inline void showDoublePageSpreadPreview(QWidget *parent, const StoryProject &proj)
-{
-    if (proj.pages.isEmpty()) return;
-    QDialog dlg(parent);
-    dlg.setWindowTitle(QStringLiteral("Vista Doble Página (Spread) — %1").arg(proj.title));
-    dlg.resize(860, 620);
-    auto *lay = new QVBoxLayout(&dlg);
-    auto *lblImg = new QLabel(&dlg);
-    lblImg->setAlignment(Qt::AlignCenter);
-    lblImg->setStyleSheet(QStringLiteral("background:#22252c; border-radius:6px;"));
-    lay->addWidget(lblImg, 1);
-
-    auto *nav = new QHBoxLayout();
-    auto *btnPrev = new QPushButton(QStringLiteral("◀ Anterior"), &dlg);
-    auto *lblInfo = new QLabel(&dlg);
-    lblInfo->setAlignment(Qt::AlignCenter);
-    auto *btnNext = new QPushButton(QStringLiteral("Siguiente ▶"), &dlg);
-    nav->addWidget(btnPrev); nav->addWidget(lblInfo, 1); nav->addWidget(btnNext);
-    lay->addLayout(nav);
-
-    int spreadIdx = 0;
-    auto renderSpread = [&]() {
-        const int p1 = spreadIdx * 2;
-        const int p2 = p1 + 1;
-        QImage img1 = (p1 < proj.pages.size()) ? QImage(proj.folder + QLatin1Char('/') + proj.pages[p1]) : QImage();
-        QImage img2 = (p2 < proj.pages.size()) ? QImage(proj.folder + QLatin1Char('/') + proj.pages[p2]) : QImage();
-        const int pw = 390, ph = 540;
-        QImage canvas(pw * 2 + 16, ph, QImage::Format_RGB32);
-        canvas.fill(QColor(34, 37, 44));
-        QPainter p(&canvas);
-        // Manga Right-to-Left puts page 1 on the right and page 2 on the left
-        const QImage &leftImg  = proj.rightToLeft ? img2 : img1;
-        const QImage &rightImg = proj.rightToLeft ? img1 : img2;
-        if (!leftImg.isNull())  p.drawImage(0, 0, leftImg.scaled(pw, ph, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-        if (!rightImg.isNull()) p.drawImage(pw + 16, 0, rightImg.scaled(pw, ph, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-        lblImg->setPixmap(QPixmap::fromImage(canvas));
-        lblInfo->setText(QStringLiteral("Páginas %1–%2 de %3 (%4)")
-                             .arg(p1 + 1)
-                             .arg(std::min(p2 + 1, proj.pages.size()))
-                             .arg(proj.pages.size())
-                             .arg(proj.rightToLeft ? QStringLiteral("Manga Der→Izq") : QStringLiteral("Cómic Izq→Der")));
-    };
-    renderSpread();
-
-    QObject::connect(btnPrev, &QPushButton::clicked, &dlg, [&]() {
-        if (spreadIdx > 0) { --spreadIdx; renderSpread(); }
-    });
-    QObject::connect(btnNext, &QPushButton::clicked, &dlg, [&]() {
-        if ((spreadIdx + 1) * 2 < proj.pages.size()) { ++spreadIdx; renderSpread(); }
-    });
-    dlg.exec();
 }
 
 inline QDockWidget *createStoryEditorDocker(KisMainWindow *win, KisViewManager *viewManager)
@@ -318,7 +291,7 @@ inline QDockWidget *createStoryEditorDocker(KisMainWindow *win, KisViewManager *
         }
         lblChap->setText(QStringLiteral("%1 (%2 págs)").arg(proj->title).arg(proj->pages.size()));
         for (int i = 0; i < proj->pages.size(); ++i) {
-            const QString full = proj->folder + QLatin1Char('/') + proj->pages[i];
+            const QString full = StoryProject::previewPathFor(proj->folder, proj->pages[i]);
             QImage th(full);
             QPixmap px = th.isNull()
                 ? QPixmap(78, 108)
@@ -358,10 +331,12 @@ inline QDockWidget *createStoryEditorDocker(KisMainWindow *win, KisViewManager *
         else { proj->pageWidth = 2100; proj->pageHeight = 2970; }
 
         proj->pages.clear();
+        proj->nextPageId = 1;
         for (int i = 1; i <= spPages->value(); ++i) {
-            const QString rel = QStringLiteral("page_%1.png").arg(i, 3, 10, QLatin1Char('0'));
-            createBlankComicPage(proj->pageWidth, proj->pageHeight, i).save(dir + QLatin1Char('/') + rel, "PNG");
-            proj->pages.append(rel);
+            const QString base = proj->allocateUniqueBaseName();
+            const QString relPng = base + QStringLiteral(".png");
+            createBlankComicPage(proj->pageWidth, proj->pageHeight, i).save(dir + QLatin1Char('/') + relPng, "PNG");
+            proj->pages.append(relPng);
         }
         proj->saveManifest();
         refreshGrid();
@@ -375,32 +350,51 @@ inline QDockWidget *createStoryEditorDocker(KisMainWindow *win, KisViewManager *
     });
 
     QObject::connect(btnSpread, &QPushButton::clicked, dock, [dock, proj]() {
-        MarinaComicEditorial::show3DBookBindingPreview(dock, proj->title, proj->folder, proj->pages, proj->rightToLeft);
+        QStringList previewRels;
+        for (const QString &rel : proj->pages) {
+            previewRels.append(QFileInfo(StoryProject::previewPathFor(proj->folder, rel)).fileName());
+        }
+        MarinaComicEditorial::show3DBookBindingPreview(dock, proj->title, proj->folder, previewRels, proj->rightToLeft);
     });
 
     QObject::connect(grid, &QListWidget::itemDoubleClicked, dock, [win, grid, proj](QListWidgetItem *) {
         const int idx = grid->currentRow();
         if (idx >= 0 && idx < proj->pages.size()) {
-            win->openDocument(proj->folder + QLatin1Char('/') + proj->pages[idx], KisMainWindow::None);
+            const QString full = proj->folder + QLatin1Char('/') + proj->pages[idx];
+            win->openDocument(full, KisMainWindow::None);
         }
     });
 
     QObject::connect(btnAddPg, &QPushButton::clicked, dock, [proj, refreshGrid]() {
         if (proj->folder.isEmpty()) return;
-        const int n = proj->pages.size() + 1;
-        const QString rel = QStringLiteral("page_%1.png").arg(n, 3, 10, QLatin1Char('0'));
-        createBlankComicPage(proj->pageWidth, proj->pageHeight, n).save(proj->folder + QLatin1Char('/') + rel, "PNG");
-        proj->pages.append(rel);
+        const QString base = proj->allocateUniqueBaseName();
+        const QString relPng = base + QStringLiteral(".png");
+        createBlankComicPage(proj->pageWidth, proj->pageHeight, proj->pages.size() + 1)
+            .save(proj->folder + QLatin1Char('/') + relPng, "PNG");
+        proj->pages.append(relPng);
         proj->saveManifest();
         refreshGrid();
     });
 
-    QObject::connect(btnSavePg, &QPushButton::clicked, dock, [grid, proj, viewManager, refreshGrid]() {
+    QObject::connect(btnSavePg, &QPushButton::clicked, dock, [dock, grid, proj, viewManager, refreshGrid]() {
         const int idx = grid->currentRow();
-        if (proj->folder.isEmpty() || idx < 0 || idx >= proj->pages.size() || !viewManager || !viewManager->image()) return;
+        if (proj->folder.isEmpty() || idx < 0 || idx >= proj->pages.size() || !viewManager || !viewManager->image() || !viewManager->document()) {
+            QMessageBox::information(dock, QStringLiteral("Story Editor"), QStringLiteral("Selecciona una página del capítulo y ten un lienzo abierto."));
+            return;
+        }
+        // Preserve ALL layers, vectors & masks in native .kra + keep crisp .png preview for thumbnails/PDF/Webtoon!
+        const QString baseName = QFileInfo(proj->pages[idx]).completeBaseName();
+        const QString kraRel   = baseName + QStringLiteral(".kra");
+        const QString kraFull  = proj->folder + QLatin1Char('/') + kraRel;
+        const QString pngFull  = proj->folder + QLatin1Char('/') + baseName + QStringLiteral(".png");
+
+        viewManager->document()->saveAs(kraFull, QByteArray("application/x-krita"), true);
         KisImageSP img = viewManager->image();
         QImage flat = img->projection()->convertToQImage(nullptr, img->bounds());
-        flat.save(proj->folder + QLatin1Char('/') + proj->pages[idx], "PNG");
+        flat.save(pngFull, "PNG");
+
+        proj->pages[idx] = kraRel;
+        proj->saveManifest();
         refreshGrid();
         grid->setCurrentRow(idx);
     });
@@ -423,24 +417,39 @@ inline QDockWidget *createStoryEditorDocker(KisMainWindow *win, KisViewManager *
             grid->setCurrentRow(idx + 1);
         }
     });
-    QObject::connect(btnDelPg, &QPushButton::clicked, dock, [grid, proj, refreshGrid]() {
+    QObject::connect(btnDelPg, &QPushButton::clicked, dock, [dock, grid, proj, refreshGrid]() {
         const int idx = grid->currentRow();
-        if (idx >= 0 && idx < proj->pages.size()) {
-            proj->pages.removeAt(idx);
-            proj->saveManifest();
-            refreshGrid();
-        }
+        if (idx < 0 || idx >= proj->pages.size()) return;
+        const auto ans = QMessageBox::question(
+            dock, QStringLiteral("Quitar página"),
+            QStringLiteral("¿Quitar la página %1 del capítulo? (Los archivos originales en disco se conservan por seguridad)").arg(idx + 1));
+        if (ans != QMessageBox::Yes) return;
+        proj->pages.removeAt(idx);
+        proj->saveManifest();
+        refreshGrid();
     });
 
     QObject::connect(btnPdf, &QPushButton::clicked, dock, [dock, proj]() {
         if (proj->pages.isEmpty()) return;
+        QDialog opt(dock);
+        opt.setWindowTitle(QStringLiteral("Opciones PDF Imprenta — Marina Studio"));
+        auto *ol = new QVBoxLayout(&opt);
+        auto *chkCrop = new QCheckBox(QStringLiteral("Incluir marcas de corte"), &opt); chkCrop->setChecked(true);
+        auto *chkNum  = new QCheckBox(QStringLiteral("Numerar páginas"), &opt); chkNum->setChecked(true);
+        auto *chkCmyk = new QCheckBox(QStringLiteral("Simulación CMYK Imprenta (TAC ≤ 300%)"), &opt); chkCmyk->setChecked(false);
+        ol->addWidget(chkCrop); ol->addWidget(chkNum); ol->addWidget(chkCmyk);
+        auto *bGo = new QPushButton(QStringLiteral("Elegir archivo PDF..."), &opt);
+        QObject::connect(bGo, &QPushButton::clicked, &opt, &QDialog::accept);
+        ol->addWidget(bGo);
+        if (opt.exec() != QDialog::Accepted) return;
+
         const QString out = QFileDialog::getSaveFileName(
             dock, QStringLiteral("Exportar Capítulo a PDF de Imprenta"),
             proj->folder + QLatin1Char('/') + proj->title + QStringLiteral(".pdf"),
             QStringLiteral("PDF Imprenta (*.pdf)"));
-        if (!out.isEmpty() && exportChapterToPrintPdf(*proj, out, true, true)) {
+        if (!out.isEmpty() && exportChapterToPrintPdf(*proj, out, chkCrop->isChecked(), chkNum->isChecked(), chkCmyk->isChecked())) {
             QMessageBox::information(dock, QStringLiteral("PDF Imprenta listo"),
-                                     QStringLiteral("Exportado con marcas de corte y numeración:\n%1").arg(out));
+                                     QStringLiteral("Exportado con dimensiones reales del proyecto:\n%1").arg(out));
         }
     });
 

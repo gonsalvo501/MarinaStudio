@@ -13,12 +13,16 @@
 #include <algorithm>
 #include <vector>
 
+#include <QBuffer>
 #include <QByteArray>
 #include <QDir>
+#include <QDomDocument>
+#include <QDomElement>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QRegularExpression>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QSqlRecord>
@@ -27,6 +31,12 @@
 #include <QStringList>
 #include <QUuid>
 #include <QVariant>
+
+#include <KisBrushServerProvider.h>
+#include <KisGlobalResourcesInterface.h>
+#include <KoPattern.h>
+#include <KoResourceServerProvider.h>
+#include <kis_png_brush.h>
 
 #include "KisMainWindow.h"
 #include "KisResourceServerProvider.h"
@@ -170,17 +180,9 @@ inline bool parseSutFile(const QString &filePath, SutBrushInfo &outInfo)
     return ok;
 }
 
-inline void importSutDialog(KisMainWindow *win, KisViewManager *viewManager)
+inline void importSutFiles(KisMainWindow *win, KisViewManager *viewManager, const QStringList &files)
 {
-    if (!win) return;
-
-    const QStringList files = QFileDialog::getOpenFileNames(
-        win,
-        QStringLiteral("Importar pinceles .sut (Dual / Textura) — Marina Studio"),
-        QStandardPaths::writableLocation(QStandardPaths::DesktopLocation),
-        QStringLiteral("Clip Studio Paint Brush (*.sut);;Todos los archivos (*.*)"));
-
-    if (files.isEmpty()) return;
+    if (!win || files.isEmpty()) return;
 
     KisPaintOpPresetResourceServer *server = KisResourceServerProvider::instance()->paintOpPresetServer();
     if (!server) {
@@ -214,6 +216,9 @@ inline void importSutDialog(KisMainWindow *win, KisViewManager *viewManager)
     QDir().mkpath(brushTipsDir);
     QDir().mkpath(patternsDir);
 
+    auto *brushServer = KisBrushServerProvider::instance() ? KisBrushServerProvider::instance()->brushServer() : nullptr;
+    auto *patServer   = KoResourceServerProvider::instance() ? KoResourceServerProvider::instance()->patternServer() : nullptr;
+
     for (const QString &path : files) {
         SutBrushInfo info;
         if (!parseSutFile(path, info)) {
@@ -222,17 +227,48 @@ inline void importSutDialog(KisMainWindow *win, KisViewManager *viewManager)
         }
 
         QString safeName = info.name;
-        safeName.replace(QRegExp(QStringLiteral("[^a-zA-Z0-9_-]")), QStringLiteral("_"));
+        safeName.replace(QRegularExpression(QStringLiteral("[^a-zA-Z0-9_-]")), QStringLiteral("_"));
 
-        // Save primary tip + any secondary dual/paper textures
+        KisBrushSP loadedTip;
+        KoPatternSP loadedTex;
+
+        // Register real KisPngBrush tip & KoPattern paper texture into resource servers!
         for (int i = 0; i < info.embeddedPngs.size(); ++i) {
+            const QString fname = (i == 0)
+                ? QStringLiteral("csp_%1.png").arg(safeName)
+                : QStringLiteral("csp_%1_tex%2.png").arg(safeName).arg(i);
             const QString outPath = (i == 0)
-                ? QString(brushTipsDir + QStringLiteral("/csp_") + safeName + QStringLiteral(".png"))
-                : QString(patternsDir  + QStringLiteral("/csp_") + safeName + QStringLiteral("_tex") + QString::number(i) + QStringLiteral(".png"));
+                ? (brushTipsDir + QLatin1Char('/') + fname)
+                : (patternsDir  + QLatin1Char('/') + fname);
             QFile f(outPath);
             if (f.open(QIODevice::WriteOnly)) {
                 f.write(info.embeddedPngs[i]);
                 f.close();
+            }
+
+            if (i == 0 && brushServer) {
+                QSharedPointer<KisPngBrush> pb(new KisPngBrush(outPath));
+                QByteArray copy = info.embeddedPngs[i];
+                QBuffer buf(&copy);
+                buf.open(QIODevice::ReadOnly);
+                if (pb->loadFromDevice(&buf, KisGlobalResourcesInterface::instance()) && pb->valid()) {
+                    pb->setName(QStringLiteral("csp_") + safeName);
+                    pb->setFilename(fname);
+                    pb->setSpacing(info.spacing);
+                    brushServer->addResource(pb, true);
+                    loadedTip = pb;
+                }
+            } else if (i == 1 && patServer) {
+                KoPatternSP pat(new KoPattern(outPath));
+                QByteArray copy = info.embeddedPngs[i];
+                QBuffer buf(&copy);
+                buf.open(QIODevice::ReadOnly);
+                if (pat->loadFromDevice(&buf, KisGlobalResourcesInterface::instance()) && pat->valid()) {
+                    pat->setName(QStringLiteral("csp_tex_") + safeName);
+                    pat->setFilename(fname);
+                    patServer->addResource(pat, true);
+                    loadedTex = pat;
+                }
             }
         }
 
@@ -247,22 +283,30 @@ inline void importSutDialog(KisMainWindow *win, KisViewManager *viewManager)
         newPreset->setFilename(QStringLiteral("csp_") + safeName + QStringLiteral(".kpp"));
 
         if (newPreset->settings()) {
+            // Bind REAL extracted PNG tip into brush_definition XML!
+            if (loadedTip) {
+                QDomDocument d;
+                QDomElement e = d.createElement(QStringLiteral("Brush"));
+                loadedTip->toXML(d, e);
+                d.appendChild(e);
+                newPreset->settings()->setProperty(QStringLiteral("brush_definition"), d.toString());
+            }
             newPreset->settings()->setPaintOpSize(info.brushSize);
             newPreset->settings()->setPaintOpOpacity(info.opacity);
             newPreset->settings()->setPaintOpFlow(info.flow);
             newPreset->settings()->setPaintOpAngle(info.angleDeg);
-            newPreset->settings()->setProperty(QStringLiteral("PressureSize"), true);
-            newPreset->settings()->setProperty(QStringLiteral("PressureOpacity"), true);
-            newPreset->settings()->setProperty(QStringLiteral("Rotation/UseRotation"), true);
-            if (info.scatter > 0.0) {
-                newPreset->settings()->setProperty(QStringLiteral("Scatter/useScatter"), true);
-            }
-            // Real Dual Brush (MaskedBrush) + Paper Texture wiring when .sut contains secondary tip/texture
-            if (info.isDualBrush || info.embeddedPngs.size() >= 2) {
-                newPreset->settings()->setProperty(QStringLiteral("MaskingBrush/Enabled"), true);
-                newPreset->settings()->setProperty(QStringLiteral("MaskingBrush/CompositeOp"), QStringLiteral("multiply"));
+
+            // Bind REAL secondary PNG texture using exact verified KisTextureOptionData keys!
+            if (loadedTex) {
                 newPreset->settings()->setProperty(QStringLiteral("Texture/Pattern/Enabled"), true);
-                newPreset->settings()->setProperty(QStringLiteral("Texture/Pattern/Strength"), 0.55);
+                newPreset->settings()->setProperty(QStringLiteral("Texture/Pattern/PatternMD5Sum"), loadedTex->md5Sum());
+                newPreset->settings()->setProperty(QStringLiteral("Texture/Pattern/PatternFileName"), loadedTex->filename());
+                newPreset->settings()->setProperty(QStringLiteral("Texture/Pattern/Name"), loadedTex->name());
+                newPreset->settings()->setProperty(QStringLiteral("Texture/Pattern/Scale"), 1.0);
+                newPreset->settings()->setProperty(QStringLiteral("Texture/Pattern/TexturingMode"), 0);
+            }
+            if (info.isDualBrush && loadedTip) {
+                newPreset->settings()->setProperty(QStringLiteral("MaskingBrush/MaskingCompositeOp"), QStringLiteral("multiply"));
             }
         }
 
@@ -272,13 +316,13 @@ inline void importSutDialog(KisMainWindow *win, KisViewManager *viewManager)
         }
 
         importedDetails.append(
-            QStringLiteral("%1 (%2 px · Op %3% · Flujo %4% · %5 textura(s)%6)")
+            QStringLiteral("%1 (%2 px · Op %3% · Flujo %4% · Punta PNG: %5%6)")
                 .arg(presetName)
                 .arg(info.brushSize, 0, 'f', 1)
                 .arg(static_cast<int>(info.opacity * 100))
                 .arg(static_cast<int>(info.flow * 100))
-                .arg(info.embeddedPngs.size())
-                .arg(info.isDualBrush ? QStringLiteral(" · Dual") : QString()));
+                .arg(loadedTip ? QStringLiteral("Sí") : QStringLiteral("Base"))
+                .arg(loadedTex ? QStringLiteral(" · Textura vinculada") : QString()));
     }
 
     QString msg;
@@ -291,6 +335,17 @@ inline void importSutDialog(KisMainWindow *win, KisViewManager *viewManager)
         msg += QStringLiteral("No se pudieron leer:\n• ") + failedNames.join(QStringLiteral("\n• "));
     }
     QMessageBox::information(win, QStringLiteral("Importador .sut Pro — Marina Studio"), msg);
+}
+
+inline void importSutDialog(KisMainWindow *win, KisViewManager *viewManager)
+{
+    if (!win) return;
+    const QStringList files = QFileDialog::getOpenFileNames(
+        win,
+        QStringLiteral("Importar pinceles .sut (Punta PNG + Textura) — Marina Studio"),
+        QStandardPaths::writableLocation(QStandardPaths::DesktopLocation),
+        QStringLiteral("Clip Studio Paint Brush (*.sut);;Todos los archivos (*.*)"));
+    importSutFiles(win, viewManager, files);
 }
 
 } // namespace MarinaSutImporter

@@ -22,6 +22,7 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "KisMainWindow.h"
@@ -111,11 +112,12 @@ inline void openLiveToneDialog(KisMainWindow *win, KisViewManager *vm)
     KisImageSP img = vm->image();
     KisNodeSP srcNode = vm->activeNode();
     const QRect bounds = img->bounds();
-    const QImage srcGray = srcNode->paintDevice()->convertToQImage(nullptr, bounds.x(), bounds.y(), bounds.width(), bounds.height());
+    QImage srcGray = srcNode->paintDevice()->convertToQImage(nullptr, bounds.x(), bounds.y(), bounds.width(), bounds.height()).convertToFormat(QImage::Format_ARGB32);
 
     // Create or reuse paired non-destructive output tone layer above source layer
     const QString toneName = srcNode->name() + QStringLiteral(" [Trama En Vivo]");
     KisPaintLayerSP toneLayer;
+    bool createdNew = false;
     if (srcNode->parent()) {
         for (KisNodeSP ch = srcNode->parent()->firstChild(); ch; ch = ch->nextSibling()) {
             if (ch->name() == toneName) {
@@ -127,14 +129,15 @@ inline void openLiveToneDialog(KisMainWindow *win, KisViewManager *vm)
     if (!toneLayer) {
         toneLayer = new KisPaintLayer(img, toneName, OPACITY_OPAQUE_U8);
         img->addNode(toneLayer, srcNode->parent(), srcNode);
+        createdNew = true;
     }
 
     QDialog dlg(win);
     dlg.setWindowTitle(QStringLiteral("Trama Manga No Destructiva (Tone) — Marina Studio"));
-    dlg.setMinimumWidth(360);
+    dlg.setMinimumWidth(380);
     auto *lay = new QVBoxLayout(&dlg);
 
-    auto *lblInfo = new QLabel(QStringLiteral("Capa fuente intacta: <b>%1</b><br>Ajusta frecuencia (LPI), ángulo y forma en tiempo real:").arg(srcNode->name()), &dlg);
+    auto *lblInfo = new QLabel(QStringLiteral("Capa fuente intacta: <b>%1</b><br>Ajusta frecuencia (LPI), ángulo y forma (con debounce rápido):").arg(srcNode->name()), &dlg);
     lblInfo->setWordWrap(true);
     lay->addWidget(lblInfo);
 
@@ -143,7 +146,7 @@ inline void openLiveToneDialog(KisMainWindow *win, KisViewManager *vm)
     auto *slCell = new QSlider(Qt::Horizontal, &dlg);
     slCell->setRange(4, 24);
     slCell->setValue(8);
-    auto *lblCell = new QLabel(QStringLiteral("8 px (60 LPI)"), &dlg);
+    auto *lblCell = new QLabel(QStringLiteral("8 px"), &dlg);
     rowCell->addWidget(slCell, 1); rowCell->addWidget(lblCell);
     lay->addLayout(rowCell);
 
@@ -176,17 +179,43 @@ inline void openLiveToneDialog(KisMainWindow *win, KisViewManager *vm)
         img->refreshGraphAsync();
     };
 
-    QObject::connect(slCell, &QSlider::valueChanged, &dlg, [&](int) { updateToneLayer(); });
-    QObject::connect(slAng,  &QSlider::valueChanged, &dlg, [&](int) { updateToneLayer(); });
-    QObject::connect(cbPat, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, [&](int) { updateToneLayer(); });
+    auto *debounce = new QTimer(&dlg);
+    debounce->setSingleShot(true);
+    debounce->setInterval(120);
+    QObject::connect(debounce, &QTimer::timeout, &dlg, updateToneLayer);
 
-    auto *btnOk = new QPushButton(QStringLiteral("Aplicar (Mantener capa gris original editable)"), &dlg);
-    btnOk->setStyleSheet(QStringLiteral("background:#3a608a; color:#fff; font-weight:600; padding:6px;"));
+    auto scheduleUpdate = [debounce, lblCell, lblAng, slCell, slAng]() {
+        lblCell->setText(QStringLiteral("%1 px").arg(slCell->value()));
+        lblAng->setText(QStringLiteral("%1°").arg(slAng->value()));
+        debounce->start();
+    };
+
+    QObject::connect(slCell, &QSlider::valueChanged, &dlg, [scheduleUpdate](int) { scheduleUpdate(); });
+    QObject::connect(slAng,  &QSlider::valueChanged, &dlg, [scheduleUpdate](int) { scheduleUpdate(); });
+    QObject::connect(cbPat, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, [scheduleUpdate](int) { scheduleUpdate(); });
+
+    auto *btnRow = new QHBoxLayout();
+    auto *btnReload = new QPushButton(QStringLiteral("↻ Releer Capa"), &dlg);
+    auto *btnCancel = new QPushButton(QStringLiteral("Cancelar"), &dlg);
+    auto *btnOk = new QPushButton(QStringLiteral("✓ Aplicar Trama"), &dlg);
+    btnOk->setStyleSheet(QStringLiteral("background:#3a608a; color:#fff; font-weight:600; padding:6px 10px;"));
+    btnRow->addWidget(btnReload); btnRow->addWidget(btnCancel); btnRow->addWidget(btnOk, 1);
+    lay->addLayout(btnRow);
+
+    QObject::connect(btnReload, &QPushButton::clicked, &dlg, [&]() {
+        if (srcNode && srcNode->paintDevice()) {
+            srcGray = srcNode->paintDevice()->convertToQImage(nullptr, bounds.x(), bounds.y(), bounds.width(), bounds.height()).convertToFormat(QImage::Format_ARGB32);
+            updateToneLayer();
+        }
+    });
     QObject::connect(btnOk, &QPushButton::clicked, &dlg, &QDialog::accept);
-    lay->addWidget(btnOk);
+    QObject::connect(btnCancel, &QPushButton::clicked, &dlg, &QDialog::reject);
 
     updateToneLayer();
-    dlg.exec();
+    if (dlg.exec() != QDialog::Accepted && createdNew && toneLayer && toneLayer->parent()) {
+        img->removeNode(toneLayer);
+        img->refreshGraphAsync();
+    }
 }
 
 } // namespace MarinaLiveTone
