@@ -25,12 +25,15 @@
 #include <QPointF>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTabletEvent>
 #include <QVBoxLayout>
 #include <QWidget>
 
 #include "KisMainWindow.h"
 #include "KisViewManager.h"
 #include "MarinaComicAndLayerPro.h"
+#include "canvas/kis_canvas2.h"
+#include "kis_coordinates_converter.h"
 
 namespace MarinaVectorLineart
 {
@@ -480,6 +483,279 @@ inline void openVectorLineartDialog(KisMainWindow *win, KisViewManager *vm)
     });
 
     dlg.exec();
+}
+
+// ============================================================================
+// Direct On-Canvas Transparent Vector Inking Overlay (Real Tablet Pressure +
+// Intersection Eraser + Pinch + Connect directly over the main canvas viewport!)
+// ============================================================================
+class DirectCanvasVectorOverlay : public QWidget
+{
+public:
+    KisViewManager *vm = nullptr;
+    std::vector<VectorStroke> strokes;
+    VectorStroke current;
+    QPointF lastPt;
+    bool drawing = false;
+    bool pinching = false;
+    ToolMode mode = ToolMode::Draw;
+    double baseWidth = 4.0;
+    double stabilizer = 0.40;
+
+    explicit DirectCanvasVectorOverlay(KisViewManager *viewMgr, QWidget *canvasHost)
+        : QWidget(canvasHost), vm(viewMgr) {
+        setObjectName(QStringLiteral("MarinaDirectVectorOverlay"));
+        setAttribute(Qt::WA_TranslucentBackground, true);
+        setAttribute(Qt::WA_NoSystemBackground, true);
+        setMouseTracking(true);
+        setCursor(Qt::CrossCursor);
+        setGeometry(canvasHost->rect());
+
+        // Floating compact toolbar pinned at top-center of main canvas
+        auto *bar = new QWidget(this);
+        bar->setStyleSheet(QStringLiteral(
+            "QWidget { background: rgba(24,28,36,232); border: 1px solid #3d6aa8; border-radius: 6px; }"
+            "QPushButton { background: #2d3340; color: #eef2f8; border: 1px solid #485266; border-radius: 4px; padding: 3px 7px; font-size: 11px; }"
+            "QPushButton:checked { background: #3a608a; border-color: #6ea8fe; font-weight: 600; }"));
+        auto *hl = new QHBoxLayout(bar);
+        hl->setContentsMargins(6, 4, 6, 4);
+        hl->setSpacing(3);
+
+        auto *bDraw    = new QPushButton(QStringLiteral("Pluma"), bar);
+        auto *bErase   = new QPushButton(QStringLiteral("Intersección"), bar);
+        auto *bPinch   = new QPushButton(QStringLiteral("Pellizcar"), bar);
+        auto *bConn    = new QPushButton(QStringLiteral("Conectar"), bar);
+        auto *bThick   = new QPushButton(QStringLiteral("+"), bar);
+        auto *bThin    = new QPushButton(QStringLiteral("-"), bar);
+        for (QPushButton *b : {bDraw, bErase, bPinch, bConn, bThick, bThin}) b->setCheckable(true);
+        bDraw->setChecked(true);
+
+        auto *spW = new QSpinBox(bar); spW->setRange(1, 24); spW->setValue(4); spW->setSuffix(QStringLiteral("px"));
+        auto *bUndo  = new QPushButton(QStringLiteral("↶"), bar);
+        auto *bApply = new QPushButton(QStringLiteral("✓ Aplicar SVG"), bar);
+        bApply->setStyleSheet(QStringLiteral("background:#2f7d4b; color:#fff; font-weight:600; border:none; padding:3px 9px;"));
+        auto *bClose = new QPushButton(QStringLiteral("✕"), bar);
+
+        hl->addWidget(bDraw); hl->addWidget(bErase); hl->addWidget(bPinch); hl->addWidget(bConn);
+        hl->addWidget(bThick); hl->addWidget(bThin); hl->addWidget(spW);
+        hl->addWidget(bUndo); hl->addWidget(bApply); hl->addWidget(bClose);
+        bar->adjustSize();
+        bar->move(std::max(8, (width() - bar->width()) / 2), 10);
+
+        auto setM = [this, bDraw, bErase, bPinch, bConn, bThick, bThin](QPushButton *act, ToolMode m) {
+            for (QPushButton *b : {bDraw, bErase, bPinch, bConn, bThick, bThin}) b->setChecked(b == act);
+            mode = m;
+        };
+        QObject::connect(bDraw,  &QPushButton::clicked, this, [setM, bDraw]()  { setM(bDraw,  ToolMode::Draw); });
+        QObject::connect(bErase, &QPushButton::clicked, this, [setM, bErase]() { setM(bErase, ToolMode::EraseToIntersection); });
+        QObject::connect(bPinch, &QPushButton::clicked, this, [setM, bPinch]() { setM(bPinch, ToolMode::Pinch); });
+        QObject::connect(bConn,  &QPushButton::clicked, this, [setM, bConn]()  { setM(bConn,  ToolMode::Connect); });
+        QObject::connect(bThick, &QPushButton::clicked, this, [setM, bThick]() { setM(bThick, ToolMode::Thicken); });
+        QObject::connect(bThin,  &QPushButton::clicked, this, [setM, bThin]()  { setM(bThin,  ToolMode::Thin); });
+        QObject::connect(spW, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) { baseWidth = v; });
+        QObject::connect(bUndo,  &QPushButton::clicked, this, [this]() { if (!strokes.empty()) { strokes.pop_back(); update(); } });
+        QObject::connect(bApply, &QPushButton::clicked, this, [this]() { bakeToActiveCanvas(); deleteLater(); });
+        QObject::connect(bClose, &QPushButton::clicked, this, [this]() { deleteLater(); });
+        show();
+        raise();
+    }
+
+    void bakeToActiveCanvas() {
+        if (!vm || !vm->image() || !vm->canvasBase() || strokes.empty()) return;
+        const KisCoordinatesConverter *conv = vm->canvasBase()->coordinatesConverter();
+        const int iw = vm->image()->width(), ih = vm->image()->height();
+        QString svg = QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%1\" height=\"%2\" viewBox=\"0 0 %1 %2\">").arg(iw).arg(ih);
+        const double zoom = conv ? std::max(0.1, conv->effectiveZoom()) : 1.0;
+
+        for (const auto &st : strokes) {
+            if (st.pts.size() < 2) continue;
+            double avgW = 0.0;
+            for (const auto &n : st.pts) avgW += n.width;
+            avgW = std::max(1.0, (avgW / st.pts.size()) / zoom);
+
+            const QPointF p0 = conv ? conv->widgetToImage(st.pts[0].pos) : st.pts[0].pos;
+            QString d = QStringLiteral("M %1 %2").arg(p0.x(), 0, 'f', 1).arg(p0.y(), 0, 'f', 1);
+            for (size_t i = 1; i < st.pts.size(); ++i) {
+                const QPointF pi = conv ? conv->widgetToImage(st.pts[i].pos) : st.pts[i].pos;
+                d += QStringLiteral(" L %1 %2").arg(pi.x(), 0, 'f', 1).arg(pi.y(), 0, 'f', 1);
+            }
+            svg += QStringLiteral("<path d=\"%1\" fill=\"none\" stroke=\"#000000\" stroke-width=\"%2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>")
+                       .arg(d).arg(avgW, 0, 'f', 2);
+        }
+        svg += QStringLiteral("</svg>");
+        MarinaComicStudio::addSvgAsVectorLayer(vm, svg, QStringLiteral("Entintado Vectorial (En Vivo)"));
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        // Subtle blue border around canvas to indicate Live Vector Inking mode is active
+        p.setPen(QPen(QColor(68, 148, 255, 190), 2));
+        p.drawRect(rect().adjusted(1, 1, -2, -2));
+
+        auto drawSt = [&](const VectorStroke &st) {
+            for (size_t i = 1; i < st.pts.size(); ++i) {
+                const double w = (st.pts[i - 1].width + st.pts[i].width) * 0.5;
+                p.setPen(QPen(QColor(12, 16, 28), std::max(1.0, w), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.drawLine(st.pts[i - 1].pos, st.pts[i].pos);
+            }
+        };
+        for (const auto &st : strokes) drawSt(st);
+        if (drawing) drawSt(current);
+    }
+
+    void handlePress(const QPointF &pt, double pressure) {
+        lastPt = pt;
+        if (mode == ToolMode::Draw) {
+            drawing = true;
+            current.pts.clear();
+            current.pts.push_back({pt, std::max(0.8, baseWidth * pressure)});
+            update();
+        } else if (mode == ToolMode::EraseToIntersection) {
+            eraseAt(pt);
+        } else if (mode == ToolMode::Pinch) {
+            pinching = true;
+        } else if (mode == ToolMode::Connect) {
+            connectAt(pt);
+        } else {
+            adjustWidth(pt, mode == ToolMode::Thicken ? +0.8 : -0.8);
+        }
+    }
+
+    void handleMove(const QPointF &rawPt, double pressure) {
+        const QPointF delta = rawPt - lastPt;
+        lastPt = rawPt;
+        if (mode == ToolMode::Draw && drawing) {
+            QPointF pt = rawPt;
+            if (!current.pts.empty() && stabilizer > 0.01) {
+                pt = current.pts.back().pos * stabilizer + rawPt * (1.0 - stabilizer);
+            }
+            if (current.pts.empty() || std::hypot(pt.x() - current.pts.back().pos.x(), pt.y() - current.pts.back().pos.y()) >= 2.2) {
+                current.pts.push_back({pt, std::max(0.7, baseWidth * pressure)});
+                update();
+            }
+        } else if (mode == ToolMode::EraseToIntersection) {
+            eraseAt(rawPt);
+        } else if (mode == ToolMode::Pinch && pinching) {
+            for (auto &st : strokes) {
+                for (auto &n : st.pts) {
+                    const double d = std::hypot(n.pos.x() - rawPt.x(), n.pos.y() - rawPt.y());
+                    if (d < 54.0) {
+                        const double t = 1.0 - d / 54.0;
+                        n.pos += delta * (t * t * (3.0 - 2.0 * t));
+                    }
+                }
+            }
+            update();
+        } else if (mode == ToolMode::Thicken || mode == ToolMode::Thin) {
+            adjustWidth(rawPt, mode == ToolMode::Thicken ? +0.6 : -0.6);
+        }
+    }
+
+    void handleRelease() {
+        if (drawing && current.pts.size() >= 2) strokes.push_back(current);
+        drawing = false; pinching = false; current.pts.clear();
+        update();
+    }
+
+    void tabletEvent(QTabletEvent *e) override {
+        const double pr = std::max(0.15, static_cast<double>(e->pressure()));
+        if (e->type() == QEvent::TabletPress) { handlePress(e->posF(), pr); e->accept(); }
+        else if (e->type() == QEvent::TabletMove) { handleMove(e->posF(), pr); e->accept(); }
+        else if (e->type() == QEvent::TabletRelease) { handleRelease(); e->accept(); }
+    }
+
+    void mousePressEvent(QMouseEvent *e) override { if (e->button() == Qt::LeftButton) handlePress(e->localPos(), 0.85); }
+    void mouseMoveEvent(QMouseEvent *e) override  { if (e->buttons() & Qt::LeftButton) handleMove(e->localPos(), 0.90); }
+    void mouseReleaseEvent(QMouseEvent *) override { handleRelease(); }
+
+private:
+    void adjustWidth(const QPointF &pt, double delta) {
+        for (auto &st : strokes)
+            for (auto &n : st.pts)
+                if (std::hypot(n.pos.x() - pt.x(), n.pos.y() - pt.y()) < 22.0)
+                    n.width = std::max(0.8, std::min(28.0, n.width + delta));
+        update();
+    }
+    void connectAt(const QPointF &pt) {
+        int s1 = -1, s2 = -1; bool e1 = true, e2 = false; double b1 = 38.0, b2 = 38.0;
+        for (int s = 0; s < static_cast<int>(strokes.size()); ++s) {
+            if (strokes[s].pts.size() < 2) continue;
+            const double dS = std::hypot(strokes[s].pts.front().pos.x() - pt.x(), strokes[s].pts.front().pos.y() - pt.y());
+            const double dE = std::hypot(strokes[s].pts.back().pos.x() - pt.x(),  strokes[s].pts.back().pos.y() - pt.y());
+            if (dS < b1) { b2 = b1; s2 = s1; e2 = e1; b1 = dS; s1 = s; e1 = false; }
+            else if (dS < b2 && s != s1) { b2 = dS; s2 = s; e2 = false; }
+            if (dE < b1) { b2 = b1; s2 = s1; e2 = e1; b1 = dE; s1 = s; e1 = true; }
+            else if (dE < b2 && s != s1) { b2 = dE; s2 = s; e2 = true; }
+        }
+        if (s1 >= 0 && s2 >= 0 && s1 != s2) {
+            VectorStroke a = strokes[s1], b = strokes[s2];
+            if (!e1) std::reverse(a.pts.begin(), a.pts.end());
+            if (e2)  std::reverse(b.pts.begin(), b.pts.end());
+            a.pts.insert(a.pts.end(), b.pts.begin(), b.pts.end());
+            strokes[s1] = std::move(a); strokes.erase(strokes.begin() + s2); update();
+        }
+    }
+    void eraseAt(const QPointF &clickPt) {
+        int hitS = -1, hitSeg = -1; double bestD = 12.0;
+        for (int s = 0; s < static_cast<int>(strokes.size()); ++s)
+            for (int i = 0; i + 1 < static_cast<int>(strokes[s].pts.size()); ++i) {
+                const double d = distPointToSegment(clickPt, strokes[s].pts[i].pos, strokes[s].pts[i + 1].pos);
+                if (d < bestD) { bestD = d; hitS = s; hitSeg = i; }
+            }
+        if (hitS < 0) return;
+        const auto &pts = strokes[hitS].pts;
+        struct Cr { double param; QPointF pt; };
+        std::vector<Cr> crs;
+        for (int i = 0; i + 1 < static_cast<int>(pts.size()); ++i)
+            for (int o = 0; o < static_cast<int>(strokes.size()); ++o) {
+                if (o == hitS) continue;
+                const auto &opts = strokes[o].pts;
+                for (int j = 0; j + 1 < static_cast<int>(opts.size()); ++j) {
+                    double t = 0; QPointF ipt;
+                    if (segmentIntersect(pts[i].pos, pts[i + 1].pos, opts[j].pos, opts[j + 1].pos, t, ipt))
+                        crs.push_back({static_cast<double>(i) + t, ipt});
+                }
+            }
+        if (crs.empty()) { strokes.erase(strokes.begin() + hitS); update(); return; }
+        const double hp = hitSeg + 0.5; double prevP = -1.0, nextP = 1e9; QPointF prevPt, nextPt;
+        for (const auto &c : crs) {
+            if (c.param <= hp && c.param > prevP) { prevP = c.param; prevPt = c.pt; }
+            if (c.param >= hp && c.param < nextP) { nextP = c.param; nextPt = c.pt; }
+        }
+        std::vector<VectorStroke> reps;
+        if (prevP > 0.0) {
+            VectorStroke l; int ei = static_cast<int>(std::floor(prevP));
+            for (int i = 0; i <= ei && i < static_cast<int>(pts.size()); ++i) l.pts.push_back(pts[i]);
+            l.pts.push_back({prevPt, pts[std::min(ei, static_cast<int>(pts.size()) - 1)].width});
+            if (l.pts.size() >= 2) reps.push_back(std::move(l));
+        }
+        if (nextP < 1e8) {
+            VectorStroke r; int si = static_cast<int>(std::floor(nextP)) + 1;
+            r.pts.push_back({nextPt, pts[std::min(si, static_cast<int>(pts.size()) - 1)].width});
+            for (int i = si; i < static_cast<int>(pts.size()); ++i) r.pts.push_back(pts[i]);
+            if (r.pts.size() >= 2) reps.push_back(std::move(r));
+        }
+        strokes.erase(strokes.begin() + hitS);
+        for (auto &rep : reps) strokes.push_back(std::move(rep));
+        update();
+    }
+};
+
+inline void toggleDirectCanvasVectorOverlay(KisMainWindow *win, KisViewManager *vm)
+{
+    if (!vm || !vm->canvasBase() || !vm->canvasBase()->canvasWidget()) {
+        openVectorLineartDialog(win, vm);
+        return;
+    }
+    QWidget *host = vm->canvasBase()->canvasWidget();
+    if (auto *existing = host->findChild<DirectCanvasVectorOverlay *>(QStringLiteral("MarinaDirectVectorOverlay"))) {
+        existing->bakeToActiveCanvas();
+        existing->deleteLater();
+        return;
+    }
+    new DirectCanvasVectorOverlay(vm, host);
 }
 
 } // namespace MarinaVectorLineart

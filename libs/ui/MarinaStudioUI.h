@@ -71,6 +71,7 @@
 #include "MarinaStoryEditor.h"
 #include "MarinaAssetsHub.h"
 #include "MarinaColorizePro.h"
+#include "MarinaSmartBalloonsAndCam.h"
 #include "MarinaComicAndLayerPro.h"
 #include "MarinaProTools.h"
 #include "MarinaSutImporter.h"
@@ -1336,7 +1337,10 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
 
     // Marina Pro Studio Tools dropdown menu button (keeps top bar clean!)
     auto *proMenu = new QMenu(QStringLiteral("Pro EX"), win);
-    QObject::connect(proMenu->addAction(QStringLiteral("Vector Lineart (Borrador por Intersecciones)")), &QAction::triggered, win, [win, viewManager]() {
+    QObject::connect(proMenu->addAction(QStringLiteral("✦ Entintado Vectorial Directo en Lienzo (Presión + Intersección)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaVectorLineart::toggleDirectCanvasVectorOverlay(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Vector Lineart (Ventana Completa)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaVectorLineart::openVectorLineartDialog(win, viewManager);
     });
     QObject::connect(proMenu->addAction(QStringLiteral("Sombreado Automático (Shading Assist)")), &QAction::triggered, win, [win, viewManager]() {
@@ -1345,6 +1349,9 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     QObject::connect(proMenu->addAction(QStringLiteral("Coloreado Automático Pro (Trazos Guía + Volumen)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaColorizePro::openHintColorizeDialog(win, viewManager);
     });
+    QObject::connect(proMenu->addAction(QStringLiteral("Globo Inteligente (Texto + Manga Vertical)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaSmartBalloonsCam::openSmartBalloonDialog(win, viewManager);
+    });
     QObject::connect(proMenu->addAction(QStringLiteral("Deformación de Marioneta / Licuar Multicapa")), &QAction::triggered, win, [win, viewManager]() {
         MarinaProTools::openPuppetWarpDialog(win, viewManager);
     });
@@ -1352,8 +1359,8 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     QObject::connect(proMenu->addAction(QStringLiteral("Gestor Multipágina Cómic / Manga EX")), &QAction::triggered, win, [win]() {
         MarinaProTools::openMultipageManagerDialog(win);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Cámara 2D Visual (Zoom / Paneo MP4)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaProTools::open2DCameraDialog(win, viewManager);
+    QObject::connect(proMenu->addAction(QStringLiteral("Cámara 2D Animada en Vivo (Curvas Bézier + MP4)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaSmartBalloonsCam::openLive2DCameraDialog(win, viewManager);
     });
     QObject::connect(proMenu->addAction(QStringLiteral("Hoja de Exposición (Xsheet) y Exportar MP4/GIF")), &QAction::triggered, win, [win, viewManager]() {
         MarinaProTools::openAnimationProDialog(win, viewManager);
