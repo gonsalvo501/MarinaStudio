@@ -38,15 +38,18 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
+#include <QProcess>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSlider>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTextStream>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QVector3D>
 #include <QWheelEvent>
@@ -176,6 +179,7 @@ struct MannequinAsset {
     std::vector<BoneInfo> bones;
     std::vector<std::vector<Vec3>> morphBoneHeadDeltas;
     std::vector<Vec3> baseVerts;
+    std::vector<float> vertAO; // Per-vertex cavity Ambient Occlusion (0.68..1.05) for sculpted studio look
     std::vector<SkinWeight4> skin;
     std::vector<std::vector<int16_t>> morphDeltasQ;
     std::vector<TriIdx> tris;
@@ -233,6 +237,27 @@ struct MannequinAsset {
             uint16_t idx[3]; std::memcpy(idx, ptr + off, 6); off += 6;
             tris[t] = {idx[0], idx[1], idx[2]};
         }
+
+        // Precompute smooth cavity Ambient Occlusion per vertex (eye sockets, nose, fingers, musculature)
+        vertAO.assign(nVerts, 1.0f);
+        std::vector<Vec3> avgNbr(nVerts, Vec3(0, 0, 0));
+        std::vector<Vec3> baseN(nVerts, Vec3(0, 0, 0));
+        std::vector<uint16_t> deg(nVerts, 0);
+        for (const auto &t : tris) {
+            const Vec3 fn = cross3(baseVerts[t.b] - baseVerts[t.a], baseVerts[t.c] - baseVerts[t.a]);
+            baseN[t.a] += fn; baseN[t.b] += fn; baseN[t.c] += fn;
+            avgNbr[t.a] += baseVerts[t.b] + baseVerts[t.c]; deg[t.a] += 2;
+            avgNbr[t.b] += baseVerts[t.a] + baseVerts[t.c]; deg[t.b] += 2;
+            avgNbr[t.c] += baseVerts[t.a] + baseVerts[t.b]; deg[t.c] += 2;
+        }
+        for (uint32_t v = 0; v < nVerts; ++v) {
+            if (deg[v] == 0) continue;
+            const Vec3 n = norm3(baseN[v]);
+            const Vec3 lap = (avgNbr[v] * (1.0f / static_cast<float>(deg[v]))) - baseVerts[v];
+            const float concavity = dot3(lap, n); // >0 in creases/sockets, <0 on ridges
+            vertAO[v] = std::max(0.68f, std::min(1.06f, 1.0f - concavity * 42.0f));
+        }
+
         loaded = true;
         return true;
     }
@@ -244,12 +269,43 @@ struct PoseState {
     float weight = 0.0f;
     float heightScale = 1.0f;
     float headScale = 1.0f;
+    // CSP-grade Body Zone Proportions
+    float shoulderWidth = 1.0f; // 0.75..1.30
+    float waistWidth = 1.0f;    // 0.70..1.35
+    float hipWidth = 1.0f;      // 0.75..1.35
+    float legLength = 1.0f;     // 0.85..1.20
+    // CSP Ver.2/3 Parametric 3D Head Sculpting
+    float jawTaper = 0.0f;      // -0.5 (square) .. +0.8 (anime V-chin)
+    float craniumScale = 0.0f;  // -0.3 .. +0.4
+    float noseDepth = 0.0f;     // -0.5 .. +0.8
+    // Individual 5-finger curl (0..100%) per hand
+    std::array<float, 5> lFingerCurl = {12, 16, 20, 24, 28};
+    std::array<float, 5> rFingerCurl = {12, 16, 20, 24, 28};
     int lHandPreset = 0;
     int rHandPreset = 0;
     Vec3 rootOffset = {0.0f, 0.0f, 0.0f};
     std::array<Vec3, B_COUNT> boneRot;
 
     PoseState() { resetPose(); }
+
+    void setSingleFingerCurl(bool isLeft, int fIdx, float curlPct) {
+        if (fIdx < 0 || fIdx > 4) return;
+        const float c = std::max(-15.0f, std::min(100.0f, curlPct));
+        if (isLeft) lFingerCurl[fIdx] = c;
+        else rFingerCurl[fIdx] = c;
+        const int base = isLeft ? B_LFINGER_START : B_RFINGER_START;
+        const float s = isLeft ? -1.0f : 1.0f;
+        const int b = base + fIdx * 3;
+        if (fIdx == 0) {
+            boneRot[b + 0] = {c * 0.28f, s * c * 0.42f, s * c * 0.25f};
+            boneRot[b + 1] = {c * 0.22f, s * c * 0.38f, s * c * 0.32f};
+            boneRot[b + 2] = {c * 0.16f, s * c * 0.30f, s * c * 0.28f};
+        } else {
+            boneRot[b + 0] = {c * 0.20f, 0.0f, s * c * 0.78f};
+            boneRot[b + 1] = {c * 0.16f, 0.0f, s * c * 0.88f};
+            boneRot[b + 2] = {c * 0.12f, 0.0f, s * c * 0.68f};
+        }
+    }
 
     void resetPose() {
         rootOffset = {0.0f, 0.0f, 0.0f};
@@ -633,6 +689,9 @@ public:
             }
             const Vec3 neckH = a.morphedRestHead[B_NECK];
             const Vec3 headH = a.morphedRestHead[B_HEAD];
+            const float pelY = a.morphedRestHead[B_ROOT].y;
+            const float shY  = a.morphedRestHead[B_UARM_L].y;
+            const float wstY = a.morphedRestHead[B_SPINE_LOW].y;
             const float hsDelta = a.pose.headScale - 1.0f;
 
             for (uint32_t v = 0; v < asset.nVerts; ++v) {
@@ -642,11 +701,57 @@ public:
                 p.y += (mBody[k + 1] + mMusc[k + 1] * wMuscle + mHeav[k + 1] * wHeavy + mSlim[k + 1] * wSlim) * qInv;
                 p.z += (mBody[k + 2] + mMusc[k + 2] * wMuscle + mHeav[k + 2] * wHeavy + mSlim[k + 2] * wSlim) * qInv;
                 p.y *= a.pose.heightScale;
-                if (std::fabs(hsDelta) > 0.001f && p.y > neckH.y) {
-                    const float blend = std::min(1.0f, (p.y - neckH.y) / 0.08f);
-                    p.x += (p.x - headH.x) * hsDelta * blend;
-                    p.y += (p.y - headH.y) * hsDelta * blend;
-                    p.z += (p.z - headH.z) * hsDelta * blend;
+
+                // Leg length proportion (scales legs below pelvis smoothly)
+                if (std::fabs(a.pose.legLength - 1.0f) > 0.002f) {
+                    if (p.y < pelY) {
+                        p.y *= a.pose.legLength;
+                    } else {
+                        p.y += pelY * (a.pose.legLength - 1.0f);
+                    }
+                }
+
+                // Body zone widths (Shoulders, Waist, Hips) with smooth Gaussian falloff
+                const float dSh = (p.y - shY) / 0.16f;
+                const float wSh = std::exp(-dSh * dSh);
+                const float dWs = (p.y - wstY) / 0.13f;
+                const float wWs = std::exp(-dWs * dWs);
+                const float dHp = (p.y - pelY) / 0.15f;
+                const float wHp = std::exp(-dHp * dHp);
+                const float zoneX = 1.0f + (a.pose.shoulderWidth - 1.0f) * wSh
+                                         + (a.pose.waistWidth    - 1.0f) * wWs
+                                         + (a.pose.hipWidth      - 1.0f) * wHp;
+                p.x *= zoneX;
+
+                // Head-to-body ratio & CSP Parametric 3D Head Sculpting above neck
+                if (p.y > neckH.y) {
+                    const float hBlend = std::min(1.0f, (p.y - neckH.y) / 0.07f);
+                    if (std::fabs(hsDelta) > 0.001f) {
+                        p.x += (p.x - headH.x) * hsDelta * hBlend;
+                        p.y += (p.y - headH.y) * hsDelta * hBlend;
+                        p.z += (p.z - headH.z) * hsDelta * hBlend;
+                    }
+                    // Jaw V-taper (Anime sharp chin vs realistic wide jaw)
+                    if (std::fabs(a.pose.jawTaper) > 0.005f && p.y < headH.y + 0.045f) {
+                        const float jW = std::max(0.0f, 1.0f - std::fabs(p.y - (headH.y + 0.005f)) / 0.055f) * hBlend;
+                        p.x *= (1.0f - a.pose.jawTaper * 0.24f * jW);
+                        if (p.z > headH.z + 0.03f && std::fabs(p.x) < 0.035f) {
+                            p.y -= a.pose.jawTaper * 0.012f * jW; // Slightly pointier chin
+                        }
+                    }
+                    // Cranium / Forehead volume
+                    if (std::fabs(a.pose.craniumScale) > 0.005f && p.y > headH.y + 0.055f) {
+                        const float cW = std::min(1.0f, (p.y - (headH.y + 0.055f)) / 0.06f);
+                        p.x += (p.x - headH.x) * a.pose.craniumScale * 0.35f * cW;
+                        p.y += (p.y - headH.y) * a.pose.craniumScale * 0.25f * cW;
+                        p.z += (p.z - headH.z) * a.pose.craniumScale * 0.30f * cW;
+                    }
+                    // Nose bridge & tip prominence
+                    if (std::fabs(a.pose.noseDepth) > 0.005f && p.z > headH.z + 0.085f &&
+                        std::fabs(p.x) < 0.025f && p.y > headH.y + 0.025f && p.y < headH.y + 0.085f) {
+                        const float nW = (1.0f - std::fabs(p.x) / 0.025f);
+                        p.z += a.pose.noseDepth * 0.018f * nW;
+                    }
                 }
                 a.morphedVerts[v] = p;
             }
@@ -879,6 +984,9 @@ public:
                 const float invArea = 1.0f / area;
                 const float za = projDepth[tri.a], zb = projDepth[tri.b], zc = projDepth[tri.c];
                 const Vec3 &na = norms[tri.a], &nb = norms[tri.b], &nc = norms[tri.c];
+                const float aoA = (!a.isExternal && tri.a < asset.vertAO.size()) ? asset.vertAO[tri.a] : 1.0f;
+                const float aoB = (!a.isExternal && tri.b < asset.vertAO.size()) ? asset.vertAO[tri.b] : 1.0f;
+                const float aoC = (!a.isExternal && tri.c < asset.vertAO.size()) ? asset.vertAO[tri.c] : 1.0f;
 
                 for (int y = minY; y <= maxY; ++y) {
                     const float py = static_cast<float>(y) + 0.5f;
@@ -910,21 +1018,23 @@ public:
                         const float spec = (nh16 * nh8 * nh4) * 0.20f;
                         const float oneMinusV = 1.0f - ndotv;
                         const float rim = (oneMinusV * oneMinusV * oneMinusV) * 0.16f;
+                        const float ao = w0 * aoA + w1 * aoB + w2 * aoC;
                         const float hemi = 0.5f + 0.5f * n.y;
 
                         int R, G, B;
                         if (shadingMode == 1) {
-                            const float band = (ndotl > 0.52f) ? 0.95f : (ndotl > 0.18f ? 0.72f : 0.44f);
+                            const float band = (ndotl * ao > 0.50f) ? 0.96f : (ndotl * ao > 0.17f ? 0.72f : 0.43f);
                             const float vcol = std::min(1.0f, band + rim * 0.5f);
                             R = static_cast<int>(218 * vcol); G = static_cast<int>(224 * vcol); B = static_cast<int>(236 * vcol);
                         } else if (shadingMode == 2) {
-                            const float vcol = std::min(1.0f, 0.30f + 0.65f * ndotl + rim * 0.2f);
+                            const float vcol = std::min(1.0f, (0.28f + 0.67f * ndotl) * ao + rim * 0.2f);
                             R = G = B = static_cast<int>(242 * vcol);
                         } else {
-                            const float diff = 0.24f + 0.16f * hemi + 0.58f * ndotl;
-                            R = static_cast<int>(std::min(1.0f, diff * tintR + spec + rim * 0.85f) * 255.0f);
-                            G = static_cast<int>(std::min(1.0f, diff * tintG + spec + rim * 0.92f) * 255.0f);
-                            B = static_cast<int>(std::min(1.0f, diff * tintB + spec + rim * 1.05f) * 255.0f);
+                            // Sculpted Studio Clay with Cavity Ambient Occlusion + subtle warm/cool bounce
+                            const float diff = (0.22f + 0.18f * hemi + 0.60f * ndotl) * ao;
+                            R = static_cast<int>(std::min(1.0f, diff * tintR + spec + rim * 0.88f) * 255.0f);
+                            G = static_cast<int>(std::min(1.0f, diff * tintG + spec + rim * 0.94f) * 255.0f);
+                            B = static_cast<int>(std::min(1.0f, diff * tintB + spec + rim * 1.06f) * 255.0f);
                         }
                         scan[x] = qRgba(R, G, B, 255);
                     }
@@ -1300,22 +1410,33 @@ protected:
             const float dy = static_cast<float>(delta.y()) * 0.55f;
             auto clamp = [](float v, float lo, float hi) { return std::max(lo, std::min(hi, v)); };
             auto &br = cur->pose.boneRot;
+            // Full-Body IK Chain with Anatomical Limits (Clavicle + Spine + Pelvis follow naturally!)
             if (draggingHandleBone == B_HAND_L) {
-                br[B_UARM_L].x = clamp(br[B_UARM_L].x - dy * 0.7f, -155.0f, 90.0f);
-                br[B_UARM_L].z = clamp(br[B_UARM_L].z + dx * 0.7f, -95.0f, 110.0f);
-                br[B_LARM_L].x = clamp(br[B_LARM_L].x - dy * 0.45f, -135.0f, 10.0f);
+                br[B_UARM_L].x    = clamp(br[B_UARM_L].x - dy * 0.68f, -155.0f, 90.0f);
+                br[B_UARM_L].z    = clamp(br[B_UARM_L].z + dx * 0.68f, -95.0f, 110.0f);
+                br[B_LARM_L].x    = clamp(br[B_LARM_L].x - dy * 0.48f, -140.0f, 0.0f); // Elbow anatomical limit
+                br[B_CLAV_L].z    = clamp(br[B_CLAV_L].z + dx * 0.16f, -22.0f, 28.0f);
+                br[B_SPINE_MID].y = clamp(br[B_SPINE_MID].y + dx * 0.14f, -45.0f, 45.0f);
+                br[B_SPINE_MID].x = clamp(br[B_SPINE_MID].x - dy * 0.10f, -35.0f, 45.0f);
             } else if (draggingHandleBone == B_HAND_R) {
-                br[B_UARM_R].x = clamp(br[B_UARM_R].x - dy * 0.7f, -155.0f, 90.0f);
-                br[B_UARM_R].z = clamp(br[B_UARM_R].z + dx * 0.7f, -110.0f, 95.0f);
-                br[B_LARM_R].x = clamp(br[B_LARM_R].x - dy * 0.45f, -135.0f, 10.0f);
+                br[B_UARM_R].x    = clamp(br[B_UARM_R].x - dy * 0.68f, -155.0f, 90.0f);
+                br[B_UARM_R].z    = clamp(br[B_UARM_R].z + dx * 0.68f, -110.0f, 95.0f);
+                br[B_LARM_R].x    = clamp(br[B_LARM_R].x - dy * 0.48f, -140.0f, 0.0f);
+                br[B_CLAV_R].z    = clamp(br[B_CLAV_R].z + dx * 0.16f, -28.0f, 22.0f);
+                br[B_SPINE_MID].y = clamp(br[B_SPINE_MID].y + dx * 0.14f, -45.0f, 45.0f);
+                br[B_SPINE_MID].x = clamp(br[B_SPINE_MID].x - dy * 0.10f, -35.0f, 45.0f);
             } else if (draggingHandleBone == B_FOOT_L) {
-                br[B_THIGH_L].x = clamp(br[B_THIGH_L].x + dy * 0.7f, -125.0f, 65.0f);
-                br[B_THIGH_L].z = clamp(br[B_THIGH_L].z + dx * 0.5f, -45.0f, 65.0f);
-                br[B_SHIN_L].x = clamp(br[B_SHIN_L].x - dy * 0.6f, 0.0f, 135.0f);
+                br[B_THIGH_L].x = clamp(br[B_THIGH_L].x + dy * 0.68f, -125.0f, 65.0f);
+                br[B_THIGH_L].z = clamp(br[B_THIGH_L].z + dx * 0.48f, -45.0f, 65.0f);
+                br[B_SHIN_L].x  = clamp(br[B_SHIN_L].x  - dy * 0.62f, 0.0f, 140.0f); // Knee never bends backward
+                br[B_FOOT_L].x  = clamp(-br[B_THIGH_L].x * 0.25f - br[B_SHIN_L].x * 0.25f, -45.0f, 55.0f);
+                br[B_ROOT].z    = clamp(br[B_ROOT].z + dx * 0.08f, -22.0f, 22.0f);
             } else if (draggingHandleBone == B_FOOT_R) {
-                br[B_THIGH_R].x = clamp(br[B_THIGH_R].x + dy * 0.7f, -125.0f, 65.0f);
-                br[B_THIGH_R].z = clamp(br[B_THIGH_R].z + dx * 0.5f, -65.0f, 45.0f);
-                br[B_SHIN_R].x = clamp(br[B_SHIN_R].x - dy * 0.6f, 0.0f, 135.0f);
+                br[B_THIGH_R].x = clamp(br[B_THIGH_R].x + dy * 0.68f, -125.0f, 65.0f);
+                br[B_THIGH_R].z = clamp(br[B_THIGH_R].z + dx * 0.48f, -65.0f, 45.0f);
+                br[B_SHIN_R].x  = clamp(br[B_SHIN_R].x  - dy * 0.62f, 0.0f, 140.0f);
+                br[B_FOOT_R].x  = clamp(-br[B_THIGH_R].x * 0.25f - br[B_SHIN_R].x * 0.25f, -45.0f, 55.0f);
+                br[B_ROOT].z    = clamp(br[B_ROOT].z + dx * 0.08f, -22.0f, 22.0f);
             } else if (draggingHandleBone == B_HEAD) {
                 br[B_HEAD].y = clamp(br[B_HEAD].y + dx, -75.0f, 75.0f);
                 br[B_HEAD].x = clamp(br[B_HEAD].x + dy, -55.0f, 55.0f);
@@ -1422,16 +1543,56 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     auto *bBack  = new QPushButton(QStringLiteral("Esp"), root); bBack->setToolTip(QStringLiteral("Vista Espalda"));
     auto *bUndo  = new QPushButton(QStringLiteral("↶"), root); bUndo->setFixedWidth(24); bUndo->setToolTip(QStringLiteral("Deshacer último cambio de pose"));
     auto *bMirr  = new QPushButton(QStringLiteral("⇄"), root); bMirr->setFixedWidth(24); bMirr->setToolTip(QStringLiteral("Espejar pose (Izquierda ↔ Derecha)"));
+    auto *bCam   = new QPushButton(QStringLiteral("📷"), root); bCam->setFixedWidth(26); bCam->setCheckable(true); bCam->setToolTip(QStringLiteral("Capturar pose en vivo desde Webcam (Offline)"));
     auto *bPop   = new QPushButton(QStringLiteral("⛶"), root); bPop->setFixedWidth(24); bPop->setToolTip(QStringLiteral("Abrir / Acoplar Estudio 3D en ventana grande"));
-    for (QPushButton *b : {bFront, b34, bSide, bBack}) b->setMaximumWidth(36);
+    for (QPushButton *b : {bFront, b34, bSide, bBack}) b->setMaximumWidth(34);
     camBar->addWidget(bFront); camBar->addWidget(b34); camBar->addWidget(bSide); camBar->addWidget(bBack);
     camBar->addStretch(1);
-    camBar->addWidget(bUndo); camBar->addWidget(bMirr); camBar->addWidget(bPop);
+    camBar->addWidget(bUndo); camBar->addWidget(bMirr); camBar->addWidget(bCam); camBar->addWidget(bPop);
     mainLay->addLayout(camBar);
 
     auto *vp = new Sculpted3DViewport(root);
     vp->setMinimumSize(130, 165);
     mainLay->addWidget(vp, 1);
+
+    auto *webcamProc = new QProcess(dock);
+    auto *webcamTimer = new QTimer(dock);
+    webcamTimer->setInterval(65);
+    QObject::connect(webcamTimer, &QTimer::timeout, vp, [vp, dock, bCam, webcamTimer]() {
+        const QString jsonPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + QStringLiteral("/marina_webcam_pose.json");
+        QFile f(jsonPath);
+        if (!f.open(QIODevice::ReadOnly)) return;
+        const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+        if (o.contains(QStringLiteral("error"))) {
+            webcamTimer->stop();
+            bCam->setChecked(false);
+            QMessageBox::information(dock, QStringLiteral("Webcam Pose — Marina Studio"), o.value(QStringLiteral("error")).toString());
+            QFile::remove(jsonPath);
+            return;
+        }
+        if (auto *a = vp->currentActor()) {
+            if (!a->isExternal && o.value(QStringLiteral("ok")).toBool()) {
+                a->pose.boneRot[B_HEAD].y      = static_cast<float>(o.value(QStringLiteral("headYaw")).toDouble());
+                a->pose.boneRot[B_HEAD].x      = static_cast<float>(o.value(QStringLiteral("headPitch")).toDouble());
+                a->pose.boneRot[B_SPINE_MID].z = static_cast<float>(o.value(QStringLiteral("spineZ")).toDouble());
+                a->pose.boneRot[B_UARM_L].z    = static_cast<float>(o.value(QStringLiteral("lArmZ")).toDouble());
+                a->pose.boneRot[B_UARM_R].z    = static_cast<float>(o.value(QStringLiteral("rArmZ")).toDouble());
+                a->pose.boneRot[B_LARM_L].x    = static_cast<float>(o.value(QStringLiteral("lElbowX")).toDouble());
+                a->pose.boneRot[B_LARM_R].x    = static_cast<float>(o.value(QStringLiteral("rElbowX")).toDouble());
+                vp->markSkinDirty();
+            }
+        }
+    });
+    QObject::connect(bCam, &QPushButton::toggled, dock, [webcamProc, webcamTimer](bool on) {
+        if (on) {
+            const QString script = QStringLiteral("C:/Proyectos/MarinaStudio/tools/webcam_pose_bridge.py");
+            webcamProc->start(QStringLiteral("python"), {script});
+            webcamTimer->start();
+        } else {
+            webcamTimer->stop();
+            if (webcamProc->state() != QProcess::NotRunning) webcamProc->kill();
+        }
+    });
 
     QObject::connect(bFront, &QPushButton::clicked, vp, [vp]() { vp->camYaw = 0.0f;   vp->camPitch = -4.0f; vp->update(); });
     QObject::connect(b34,    &QPushButton::clicked, vp, [vp]() { vp->camYaw = 28.0f;  vp->camPitch = -8.0f; vp->update(); });
@@ -1520,6 +1681,37 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     bLay->addStretch();
     tabs->addTab(tabBody, QStringLiteral("Cuerpo"));
 
+    // --- TAB 2B: CABEZA 3D PARAMÉTRICA Y ZONAS CORPORALES (CSP Ver.2/3) ---
+    auto *tabHeadZones = new QWidget(tabs);
+    auto *hzScroll = new QScrollArea(tabHeadZones);
+    hzScroll->setWidgetResizable(true);
+    hzScroll->setFrameShape(QFrame::NoFrame);
+    auto *hzInner = new QWidget(hzScroll);
+    auto *hzLay = new QVBoxLayout(hzInner);
+    hzLay->setContentsMargins(4, 4, 4, 4); hzLay->setSpacing(3);
+
+    auto jawPair   = makeSliderRow(hzInner, QStringLiteral("Mandíbula V"), -50, 80, 0);
+    auto cranPair  = makeSliderRow(hzInner, QStringLiteral("Cráneo"),      -30, 40, 0);
+    auto nosePair  = makeSliderRow(hzInner, QStringLiteral("Nariz"),       -50, 80, 0);
+    auto shWPair   = makeSliderRow(hzInner, QStringLiteral("Hombros %"),    75, 130, 100);
+    auto wstWPair  = makeSliderRow(hzInner, QStringLiteral("Cintura %"),    70, 135, 100);
+    auto hipWPair  = makeSliderRow(hzInner, QStringLiteral("Cadera %"),     75, 135, 100);
+    auto legLPair  = makeSliderRow(hzInner, QStringLiteral("Piernas %"),    85, 120, 100);
+    hzLay->addLayout(jawPair.first); hzLay->addLayout(cranPair.first); hzLay->addLayout(nosePair.first);
+    hzLay->addLayout(shWPair.first); hzLay->addLayout(wstWPair.first); hzLay->addLayout(hipWPair.first); hzLay->addLayout(legLPair.first);
+    hzLay->addStretch();
+    hzScroll->setWidget(hzInner);
+    auto *hzOuter = new QVBoxLayout(tabHeadZones); hzOuter->setContentsMargins(0, 0, 0, 0); hzOuter->addWidget(hzScroll);
+    tabs->addTab(tabHeadZones, QStringLiteral("Cabeza/Zonas"));
+
+    QObject::connect(jawPair.second,  &QSlider::valueChanged, vp, [vp](int v) { if (auto *a = vp->currentActor()) { a->pose.jawTaper = v / 100.0f; vp->markMorphDirty(); } });
+    QObject::connect(cranPair.second, &QSlider::valueChanged, vp, [vp](int v) { if (auto *a = vp->currentActor()) { a->pose.craniumScale = v / 100.0f; vp->markMorphDirty(); } });
+    QObject::connect(nosePair.second, &QSlider::valueChanged, vp, [vp](int v) { if (auto *a = vp->currentActor()) { a->pose.noseDepth = v / 100.0f; vp->markMorphDirty(); } });
+    QObject::connect(shWPair.second,  &QSlider::valueChanged, vp, [vp](int v) { if (auto *a = vp->currentActor()) { a->pose.shoulderWidth = v / 100.0f; vp->markMorphDirty(); } });
+    QObject::connect(wstWPair.second, &QSlider::valueChanged, vp, [vp](int v) { if (auto *a = vp->currentActor()) { a->pose.waistWidth = v / 100.0f; vp->markMorphDirty(); } });
+    QObject::connect(hipWPair.second, &QSlider::valueChanged, vp, [vp](int v) { if (auto *a = vp->currentActor()) { a->pose.hipWidth = v / 100.0f; vp->markMorphDirty(); } });
+    QObject::connect(legLPair.second, &QSlider::valueChanged, vp, [vp](int v) { if (auto *a = vp->currentActor()) { a->pose.legLength = v / 100.0f; vp->markMorphDirty(); } });
+
     // --- TAB 3: POSE, HUESOS Y DEDOS ---
     auto *tabPose = new QWidget(tabs);
     auto *pLay = new QVBoxLayout(tabPose);
@@ -1564,6 +1756,29 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     handRow->addWidget(new QLabel(QStringLiteral("M.D:"), tabPose));
     auto *cbHandR = new QComboBox(tabPose); cbHandR->addItems(handNames); handRow->addWidget(cbHandR, 1);
     pLay->addLayout(handRow);
+
+    // Individual 5-Finger Curl controls (Thumb, Index, Middle, Ring, Pinky)
+    auto *fingRow = new QHBoxLayout();
+    fingRow->setSpacing(2);
+    auto *cbFingSide = new QComboBox(tabPose);
+    cbFingSide->addItems({QStringLiteral("Dedos I"), QStringLiteral("Dedos D")});
+    cbFingSide->setFixedWidth(68);
+    auto *cbFingWhich = new QComboBox(tabPose);
+    cbFingWhich->addItems({QStringLiteral("Pulgar"), QStringLiteral("Índice"), QStringLiteral("Corazón"), QStringLiteral("Anular"), QStringLiteral("Meñique")});
+    auto *slFingCurl = new QSlider(Qt::Horizontal, tabPose);
+    slFingCurl->setRange(-15, 100);
+    slFingCurl->setValue(18);
+    fingRow->addWidget(cbFingSide);
+    fingRow->addWidget(cbFingWhich);
+    fingRow->addWidget(slFingCurl, 1);
+    pLay->addLayout(fingRow);
+    QObject::connect(slFingCurl, &QSlider::valueChanged, vp, [vp, cbFingSide, cbFingWhich](int v) {
+        if (auto *a = vp->currentActor()) {
+            a->pose.setSingleFingerCurl(cbFingSide->currentIndex() == 0, cbFingWhich->currentIndex(), static_cast<float>(v));
+            vp->markSkinDirty();
+        }
+    });
+
     tabs->addTab(tabPose, QStringLiteral("Pose/Dedos"));
 
     // --- TAB 4: LUZ Y CÁMARA ---
