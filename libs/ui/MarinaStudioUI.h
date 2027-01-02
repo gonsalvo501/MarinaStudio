@@ -73,6 +73,7 @@
 #include "MarinaColorizePro.h"
 #include "MarinaSmartBalloonsAndCam.h"
 #include "MarinaDrawPro.h"
+#include "MarinaRulersPro.h"
 #include "MarinaComicAndLayerPro.h"
 #include "MarinaProTools.h"
 #include "MarinaSutImporter.h"
@@ -1357,6 +1358,9 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     });
     QObject::connect(proMenu->addAction(QStringLiteral("Globo Inteligente (Texto + Manga Vertical)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaSmartBalloonsCam::openSmartBalloonDialog(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Reglas Avanzadas (1/2/3 Puntos, Ojo de Pez, Paralelas, Spline)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaRulersPro::openRulersProDialog(win, viewManager);
     });
     QObject::connect(proMenu->addAction(QStringLiteral("Deformación de Marioneta / Licuar Multicapa")), &QAction::triggered, win, [win, viewManager]() {
         MarinaProTools::openPuppetWarpDialog(win, viewManager);

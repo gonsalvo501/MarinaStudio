@@ -15,9 +15,16 @@
 #include <vector>
 
 #include <QColor>
+#include <QComboBox>
+#include <QCryptographicHash>
 #include <QDialog>
+#include <QDir>
+#include <QFile>
 #include <QHBoxLayout>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
@@ -25,10 +32,12 @@
 #include <QPointF>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QStandardPaths>
 #include <QTabletEvent>
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include "KisDocument.h"
 #include "KisMainWindow.h"
 #include "KisViewManager.h"
 #include "MarinaComicAndLayerPro.h"
@@ -47,7 +56,7 @@ struct VectorStroke {
     std::vector<StrokeNode> pts;
 };
 
-enum class ToolMode { Draw, EraseToIntersection, Pinch, Connect, Thicken, Thin };
+enum class ToolMode { Draw, EraseToIntersection, EraseWhole, EraseTouched, Pinch, Connect, Thicken, Thin };
 
 inline double distPointToSegment(const QPointF &p, const QPointF &a, const QPointF &b)
 {
@@ -499,8 +508,93 @@ public:
     bool drawing = false;
     bool pinching = false;
     ToolMode mode = ToolMode::Draw;
+    int brushStyle = 0; // 0=G-Pen, 1=Lápiz, 2=Caligráfica, 3=Punteado, 4=Acuarela
     double baseWidth = 4.0;
-    double stabilizer = 0.40;
+    double stabilizer = 0.42;
+
+    QString persistencePath() const {
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/marina_vectors");
+        QDir().mkpath(dir);
+        QString key = QStringLiteral("untitled");
+        if (vm && vm->document() && !vm->document()->path().isEmpty()) {
+            key = QString::fromLatin1(QCryptographicHash::hash(vm->document()->path().toUtf8(), QCryptographicHash::Md5).toHex());
+        } else if (vm && vm->image()) {
+            key = QStringLiteral("canvas_%1x%2").arg(vm->image()->width()).arg(vm->image()->height());
+        }
+        return dir + QLatin1Char('/') + key + QStringLiteral(".json");
+    }
+
+    void savePersistentStrokes() const {
+        const KisCoordinatesConverter *conv = (vm && vm->canvasBase()) ? vm->canvasBase()->coordinatesConverter() : nullptr;
+        const double zoom = conv ? std::max(0.1, conv->effectiveZoom()) : 1.0;
+        QJsonArray arr;
+        for (const auto &st : strokes) {
+            QJsonArray ptsArr;
+            for (const auto &n : st.pts) {
+                const QPointF ip = conv ? conv->widgetToImage(n.pos) : n.pos;
+                QJsonObject po;
+                po.insert(QStringLiteral("x"), ip.x());
+                po.insert(QStringLiteral("y"), ip.y());
+                po.insert(QStringLiteral("w"), n.width / zoom);
+                ptsArr.append(po);
+            }
+            arr.append(ptsArr);
+        }
+        QJsonObject root;
+        root.insert(QStringLiteral("style"), brushStyle);
+        root.insert(QStringLiteral("strokes"), arr);
+        QFile f(persistencePath());
+        if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
+    }
+
+    void loadPersistentStrokes() {
+        QFile f(persistencePath());
+        if (!f.open(QIODevice::ReadOnly)) return;
+        const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+        brushStyle = root.value(QStringLiteral("style")).toInt(0);
+        const KisCoordinatesConverter *conv = (vm && vm->canvasBase()) ? vm->canvasBase()->coordinatesConverter() : nullptr;
+        const double zoom = conv ? std::max(0.1, conv->effectiveZoom()) : 1.0;
+        strokes.clear();
+        for (const QJsonValue &sv : root.value(QStringLiteral("strokes")).toArray()) {
+            VectorStroke st;
+            for (const QJsonValue &pv : sv.toArray()) {
+                const QJsonObject po = pv.toObject();
+                const QPointF ip(po.value(QStringLiteral("x")).toDouble(), po.value(QStringLiteral("y")).toDouble());
+                const QPointF wp = conv ? conv->imageToWidget(ip) : ip;
+                st.pts.push_back({wp, std::max(0.8, po.value(QStringLiteral("w")).toDouble(3.0) * zoom)});
+            }
+            if (st.pts.size() >= 2) strokes.push_back(std::move(st));
+        }
+    }
+
+    void simplifyAllStrokes() {
+        // Post-simplification: reduces redundant points while preserving curve accuracy
+        for (auto &st : strokes) {
+            if (st.pts.size() < 5) continue;
+            std::vector<StrokeNode> out;
+            out.push_back(st.pts.front());
+            for (size_t i = 1; i + 1 < st.pts.size(); ++i) {
+                const double d = distPointToSegment(st.pts[i].pos, out.back().pos, st.pts[i + 1].pos);
+                if (d > 1.2 || std::hypot(st.pts[i].pos.x() - out.back().pos.x(), st.pts[i].pos.y() - out.back().pos.y()) > 16.0) {
+                    out.push_back(st.pts[i]);
+                }
+            }
+            out.push_back(st.pts.back());
+            st.pts = std::move(out);
+        }
+        update();
+    }
+
+    void postCorrectStroke(VectorStroke &st) {
+        // Chaikin-like post-correction smoothing after pen lift
+        if (st.pts.size() < 4) return;
+        std::vector<StrokeNode> sm = st.pts;
+        for (size_t i = 1; i + 1 < st.pts.size(); ++i) {
+            sm[i].pos = st.pts[i - 1].pos * 0.22 + st.pts[i].pos * 0.56 + st.pts[i + 1].pos * 0.22;
+            sm[i].width = st.pts[i - 1].width * 0.20 + st.pts[i].width * 0.60 + st.pts[i + 1].width * 0.20;
+        }
+        st.pts = std::move(sm);
+    }
 
     explicit DirectCanvasVectorOverlay(KisViewManager *viewMgr, QWidget *canvasHost)
         : QWidget(canvasHost), vm(viewMgr) {
@@ -523,39 +617,51 @@ public:
 
         auto *bDraw    = new QPushButton(QStringLiteral("Pluma"), bar);
         auto *bErase   = new QPushButton(QStringLiteral("Intersección"), bar);
+        auto *bErWhole = new QPushButton(QStringLiteral("Borra Trazo"), bar);
         auto *bPinch   = new QPushButton(QStringLiteral("Pellizcar"), bar);
         auto *bConn    = new QPushButton(QStringLiteral("Conectar"), bar);
         auto *bThick   = new QPushButton(QStringLiteral("+"), bar);
         auto *bThin    = new QPushButton(QStringLiteral("-"), bar);
-        for (QPushButton *b : {bDraw, bErase, bPinch, bConn, bThick, bThin}) b->setCheckable(true);
+        for (QPushButton *b : {bDraw, bErase, bErWhole, bPinch, bConn, bThick, bThin}) b->setCheckable(true);
         bDraw->setChecked(true);
 
+        auto *cbTip = new QComboBox(bar);
+        cbTip->addItems({QStringLiteral("G-Pen"), QStringLiteral("Lápiz"), QStringLiteral("Caligraf."), QStringLiteral("Punteado"), QStringLiteral("Acuarela")});
+        cbTip->setToolTip(QStringLiteral("Cambiar estilo de pincel de TODOS los trazos vectoriales en vivo"));
+
         auto *spW = new QSpinBox(bar); spW->setRange(1, 24); spW->setValue(4); spW->setSuffix(QStringLiteral("px"));
+        auto *bSimp  = new QPushButton(QStringLiteral("Simplificar"), bar);
         auto *bUndo  = new QPushButton(QStringLiteral("↶"), bar);
-        auto *bApply = new QPushButton(QStringLiteral("✓ Aplicar SVG"), bar);
+        auto *bApply = new QPushButton(QStringLiteral("✓ Guardar SVG"), bar);
         bApply->setStyleSheet(QStringLiteral("background:#2f7d4b; color:#fff; font-weight:600; border:none; padding:3px 9px;"));
         auto *bClose = new QPushButton(QStringLiteral("✕"), bar);
 
-        hl->addWidget(bDraw); hl->addWidget(bErase); hl->addWidget(bPinch); hl->addWidget(bConn);
-        hl->addWidget(bThick); hl->addWidget(bThin); hl->addWidget(spW);
-        hl->addWidget(bUndo); hl->addWidget(bApply); hl->addWidget(bClose);
+        hl->addWidget(bDraw); hl->addWidget(bErase); hl->addWidget(bErWhole); hl->addWidget(bPinch); hl->addWidget(bConn);
+        hl->addWidget(bThick); hl->addWidget(bThin); hl->addWidget(cbTip); hl->addWidget(spW);
+        hl->addWidget(bSimp); hl->addWidget(bUndo); hl->addWidget(bApply); hl->addWidget(bClose);
         bar->adjustSize();
         bar->move(std::max(8, (width() - bar->width()) / 2), 10);
 
-        auto setM = [this, bDraw, bErase, bPinch, bConn, bThick, bThin](QPushButton *act, ToolMode m) {
-            for (QPushButton *b : {bDraw, bErase, bPinch, bConn, bThick, bThin}) b->setChecked(b == act);
+        loadPersistentStrokes();
+        cbTip->setCurrentIndex(brushStyle);
+
+        auto setM = [this, bDraw, bErase, bErWhole, bPinch, bConn, bThick, bThin](QPushButton *act, ToolMode m) {
+            for (QPushButton *b : {bDraw, bErase, bErWhole, bPinch, bConn, bThick, bThin}) b->setChecked(b == act);
             mode = m;
         };
-        QObject::connect(bDraw,  &QPushButton::clicked, this, [setM, bDraw]()  { setM(bDraw,  ToolMode::Draw); });
-        QObject::connect(bErase, &QPushButton::clicked, this, [setM, bErase]() { setM(bErase, ToolMode::EraseToIntersection); });
-        QObject::connect(bPinch, &QPushButton::clicked, this, [setM, bPinch]() { setM(bPinch, ToolMode::Pinch); });
-        QObject::connect(bConn,  &QPushButton::clicked, this, [setM, bConn]()  { setM(bConn,  ToolMode::Connect); });
-        QObject::connect(bThick, &QPushButton::clicked, this, [setM, bThick]() { setM(bThick, ToolMode::Thicken); });
-        QObject::connect(bThin,  &QPushButton::clicked, this, [setM, bThin]()  { setM(bThin,  ToolMode::Thin); });
+        QObject::connect(bDraw,    &QPushButton::clicked, this, [setM, bDraw]()    { setM(bDraw,    ToolMode::Draw); });
+        QObject::connect(bErase,   &QPushButton::clicked, this, [setM, bErase]()   { setM(bErase,   ToolMode::EraseToIntersection); });
+        QObject::connect(bErWhole, &QPushButton::clicked, this, [setM, bErWhole]() { setM(bErWhole, ToolMode::EraseWhole); });
+        QObject::connect(bPinch,   &QPushButton::clicked, this, [setM, bPinch]()   { setM(bPinch,   ToolMode::Pinch); });
+        QObject::connect(bConn,    &QPushButton::clicked, this, [setM, bConn]()    { setM(bConn,    ToolMode::Connect); });
+        QObject::connect(bThick,   &QPushButton::clicked, this, [setM, bThick]()   { setM(bThick,   ToolMode::Thicken); });
+        QObject::connect(bThin,    &QPushButton::clicked, this, [setM, bThin]()    { setM(bThin,    ToolMode::Thin); });
+        QObject::connect(cbTip, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) { brushStyle = idx; update(); });
         QObject::connect(spW, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int v) { baseWidth = v; });
+        QObject::connect(bSimp,  &QPushButton::clicked, this, [this]() { simplifyAllStrokes(); });
         QObject::connect(bUndo,  &QPushButton::clicked, this, [this]() { if (!strokes.empty()) { strokes.pop_back(); update(); } });
-        QObject::connect(bApply, &QPushButton::clicked, this, [this]() { bakeToActiveCanvas(); deleteLater(); });
-        QObject::connect(bClose, &QPushButton::clicked, this, [this]() { deleteLater(); });
+        QObject::connect(bApply, &QPushButton::clicked, this, [this]() { savePersistentStrokes(); bakeToActiveCanvas(); deleteLater(); });
+        QObject::connect(bClose, &QPushButton::clicked, this, [this]() { savePersistentStrokes(); deleteLater(); });
         show();
         raise();
     }
@@ -597,7 +703,14 @@ protected:
         auto drawSt = [&](const VectorStroke &st) {
             for (size_t i = 1; i < st.pts.size(); ++i) {
                 const double w = (st.pts[i - 1].width + st.pts[i].width) * 0.5;
-                p.setPen(QPen(QColor(12, 16, 28), std::max(1.0, w), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                QColor col(12, 16, 28);
+                Qt::PenStyle ps = Qt::SolidLine;
+                Qt::PenCapStyle cap = Qt::RoundCap;
+                if (brushStyle == 1) { col = QColor(42, 46, 56, 200); }
+                else if (brushStyle == 2) { cap = Qt::FlatCap; }
+                else if (brushStyle == 3) { ps = Qt::DashLine; }
+                else if (brushStyle == 4) { col = QColor(28, 42, 68, 165); }
+                p.setPen(QPen(col, std::max(1.0, w), ps, cap, Qt::RoundJoin));
                 p.drawLine(st.pts[i - 1].pos, st.pts[i].pos);
             }
         };
@@ -614,6 +727,8 @@ protected:
             update();
         } else if (mode == ToolMode::EraseToIntersection) {
             eraseAt(pt);
+        } else if (mode == ToolMode::EraseWhole) {
+            eraseWholeAt(pt);
         } else if (mode == ToolMode::Pinch) {
             pinching = true;
         } else if (mode == ToolMode::Connect) {
@@ -637,6 +752,8 @@ protected:
             }
         } else if (mode == ToolMode::EraseToIntersection) {
             eraseAt(rawPt);
+        } else if (mode == ToolMode::EraseWhole) {
+            eraseWholeAt(rawPt);
         } else if (mode == ToolMode::Pinch && pinching) {
             for (auto &st : strokes) {
                 for (auto &n : st.pts) {
@@ -654,7 +771,10 @@ protected:
     }
 
     void handleRelease() {
-        if (drawing && current.pts.size() >= 2) strokes.push_back(current);
+        if (drawing && current.pts.size() >= 2) {
+            postCorrectStroke(current);
+            strokes.push_back(current);
+        }
         drawing = false; pinching = false; current.pts.clear();
         update();
     }
@@ -695,6 +815,17 @@ private:
             if (e2)  std::reverse(b.pts.begin(), b.pts.end());
             a.pts.insert(a.pts.end(), b.pts.begin(), b.pts.end());
             strokes[s1] = std::move(a); strokes.erase(strokes.begin() + s2); update();
+        }
+    }
+    void eraseWholeAt(const QPointF &clickPt) {
+        for (int s = 0; s < static_cast<int>(strokes.size()); ++s) {
+            for (int i = 0; i + 1 < static_cast<int>(strokes[s].pts.size()); ++i) {
+                if (distPointToSegment(clickPt, strokes[s].pts[i].pos, strokes[s].pts[i + 1].pos) < 12.0) {
+                    strokes.erase(strokes.begin() + s);
+                    update();
+                    return;
+                }
+            }
         }
     }
     void eraseAt(const QPointF &clickPt) {
