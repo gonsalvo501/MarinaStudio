@@ -1308,8 +1308,11 @@ public:
 
             op.setPen(QColor(210, 218, 230, 200));
             op.setFont(QFont(QStringLiteral("Segoe UI"), 8));
-            op.drawText(8, h - 8,
-                        QStringLiteral("Izq: Orbitar / Anillo XYZ / Nodo IK  •  Der: Pan  •  2x clic nodo: Reset"));
+            const QString hint = (w < 340)
+                ? QStringLiteral("Izq: Orbitar / Anillo / Nodo  •  Der: Pan")
+                : QStringLiteral("Izq: Orbitar / Anillo XYZ / Nodo IK  •  Der: Pan  •  2x clic nodo: Reset");
+            op.drawText(QRect(6, h - 18, std::max(10, w - 12), 16), Qt::AlignLeft | Qt::AlignVCenter,
+                        op.fontMetrics().elidedText(hint, Qt::ElideRight, std::max(10, w - 12)));
         }
         return img;
     }
@@ -1419,24 +1422,9 @@ protected:
             p.drawText(rect(), Qt::AlignCenter, QStringLiteral("No se encontró mannequin_cc0.m3d"));
             return;
         }
-        // Adaptive draft resolution while actively dragging for buttery 60fps interaction, full crisp res on release
-        const float scale = (dragMode != 0 && width() > 260) ? 0.68f : 1.0f;
-        const int rw = std::max(64, static_cast<int>(width() * scale));
-        const int rh = std::max(64, static_cast<int>(height() * scale));
-        frameImg = renderFrame(rw, rh, false, true, false);
-        if (scale < 0.99f) {
-            p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-            p.drawImage(rect(), frameImg);
-            // Scale hit points back to widget coordinates
-            const double sx = static_cast<double>(width()) / rw;
-            const double sy = static_cast<double>(height()) / rh;
-            for (auto &hi : handles) hi.screenPt = QPointF(hi.screenPt.x() * sx, hi.screenPt.y() * sy);
-            gizmoPivotScreen = QPointF(gizmoPivotScreen.x() * sx, gizmoPivotScreen.y() * sy);
-            for (auto &ring : gizmoRings)
-                for (auto &pt : ring) pt = QPointF(pt.x() * sx, pt.y() * sy);
-        } else {
-            p.drawImage(0, 0, frameImg);
-        }
+        // Always render at full 100% native crisp resolution (zero blur while moving limbs/gizmos!)
+        frameImg = renderFrame(std::max(64, width()), std::max(64, height()), false, true, false);
+        p.drawImage(0, 0, frameImg);
     }
 
     void mouseDoubleClickEvent(QMouseEvent *ev) override {
