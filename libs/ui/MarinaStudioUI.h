@@ -72,6 +72,7 @@
 #include "MarinaAssetsHub.h"
 #include "MarinaColorizePro.h"
 #include "MarinaSmartBalloonsAndCam.h"
+#include "MarinaDrawPro.h"
 #include "MarinaComicAndLayerPro.h"
 #include "MarinaProTools.h"
 #include "MarinaSutImporter.h"
@@ -634,15 +635,8 @@ protected:
 private:
     QColor lerpColor(double tx, double ty) const
     {
-        auto mix = [tx, ty](int c00, int c10, int c01, int c11) {
-            const double top = c00 * (1.0 - tx) + c10 * tx;
-            const double bot = c01 * (1.0 - tx) + c11 * tx;
-            return static_cast<int>(std::round(top * (1.0 - ty) + bot * ty));
-        };
-        return QColor(
-            mix(m_tl.red(), m_tr.red(), m_bl.red(), m_br.red()),
-            mix(m_tl.green(), m_tr.green(), m_bl.green(), m_br.green()),
-            mix(m_tl.blue(), m_tr.blue(), m_bl.blue(), m_br.blue()));
+        // Physical Kubelka-Munk Perceptual Pigment Mixing (Blue + Yellow = Vibrant Green!)
+        return MarinaDrawPro::mixKubelkaMunk4(m_tl, m_tr, m_bl, m_br, static_cast<float>(tx), static_cast<float>(ty));
     }
 
     KisViewManager *m_viewManager;
@@ -1348,6 +1342,18 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     });
     QObject::connect(proMenu->addAction(QStringLiteral("Coloreado Automático Pro (Trazos Guía + Volumen)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaColorizePro::openHintColorizeDialog(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Pincel de Cinta (Ribbon: Cadena/Encaje/Cremallera/PNG)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaDrawPro::openRibbonBrushDialog(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Close & Fill (Lazo Inteligente Anti-Desbordamiento)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaDrawPro::openCloseAndFillLassoDialog(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Rellenar Micro-Huecos sin Pintar (1 Clic)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaDrawPro::applyPaintUnfilledMicroGaps(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Efecto Borde de Acuarela (En Vivo)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaDrawPro::applyWatercolorEdgeEffect(win, viewManager);
     });
     QObject::connect(proMenu->addAction(QStringLiteral("Globo Inteligente (Texto + Manga Vertical)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaSmartBalloonsCam::openSmartBalloonDialog(win, viewManager);
