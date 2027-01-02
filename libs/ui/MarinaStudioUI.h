@@ -70,6 +70,7 @@
 #include "MarinaSubViewAndActions.h"
 #include "MarinaStoryEditor.h"
 #include "MarinaAssetsHub.h"
+#include "MarinaColorizePro.h"
 #include "MarinaComicAndLayerPro.h"
 #include "MarinaProTools.h"
 #include "MarinaSutImporter.h"
@@ -1341,8 +1342,8 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     QObject::connect(proMenu->addAction(QStringLiteral("Sombreado Automático (Shading Assist)")), &QAction::triggered, win, [win, viewManager]() {
         MarinaProTools::openShadingAssistDialog(win, viewManager);
     });
-    QObject::connect(proMenu->addAction(QStringLiteral("Coloreado Automático (Auto-Colorize)")), &QAction::triggered, win, [win, viewManager]() {
-        MarinaProTools::openAutoColorizeDialog(win, viewManager);
+    QObject::connect(proMenu->addAction(QStringLiteral("Coloreado Automático Pro (Trazos Guía + Volumen)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaColorizePro::openHintColorizeDialog(win, viewManager);
     });
     QObject::connect(proMenu->addAction(QStringLiteral("Deformación de Marioneta / Licuar Multicapa")), &QAction::triggered, win, [win, viewManager]() {
         MarinaProTools::openPuppetWarpDialog(win, viewManager);
