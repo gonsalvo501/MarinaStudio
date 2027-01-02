@@ -74,6 +74,7 @@
 #include "MarinaSmartBalloonsAndCam.h"
 #include "MarinaDrawPro.h"
 #include "MarinaRulersPro.h"
+#include "MarinaAnimAndProdPro.h"
 #include "MarinaComicAndLayerPro.h"
 #include "MarinaProTools.h"
 #include "MarinaSutImporter.h"
@@ -1381,6 +1382,30 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     QObject::connect(proMenu->addAction(QStringLiteral("Hoja de Exposición (Xsheet) y Exportar MP4/GIF")), &QAction::triggered, win, [win, viewManager]() {
         MarinaProTools::openAnimationProDialog(win, viewManager);
     });
+    QObject::connect(proMenu->addAction(QStringLiteral("Mesa de Luz de Animación (Light Table)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaAnimProdPro::openLightTableDialog(win, viewManager);
+    });
+    proMenu->addSeparator();
+    QObject::connect(proMenu->addAction(QStringLiteral("Grabación Timelapse Automática (MP4 15s/30s/60s)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaAnimProdPro::openTimelapseDialog(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Color Match CIE Lab (Copiar Paleta / Atmósfera)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaAnimProdPro::openColorMatchDialog(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Buscador y Filtro de Capas (Search Layer)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaAnimProdPro::openSearchLayerDialog(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Licuar 4 Modos / Malla Configurable (3×3 a 10×10)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaAnimProdPro::openLiquifyAndMeshProDialog(win, viewManager);
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Alternar Modo Simple (Interfaz Minimalista)")), &QAction::triggered, win, [win, viewManager, animBtn]() {
+        MarinaAnimProdPro::toggleSimpleMinimalistMode(win, [win, viewManager, animBtn]() {
+            applyCspLayout(win, viewManager, animBtn && animBtn->isChecked());
+        });
+    });
+    QObject::connect(proMenu->addAction(QStringLiteral("Modo Compañero Móvil Wi-Fi (Control Táctil)")), &QAction::triggered, win, [win, viewManager]() {
+        MarinaAnimProdPro::openMobileCompanionServerDialog(win, viewManager);
+    });
 
     auto *proAction = new QAction(QStringLiteral("Pro EX ▾"), bar);
     proAction->setMenu(proMenu);
@@ -1420,7 +1445,11 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
         QStringLiteral("Clipping Mask"), QStringLiteral("Efecto de Borde"), QStringLiteral("Boceto Azul"),
         QStringLiteral("Sombreado Automático"), QStringLiteral("Puppet Warp"), QStringLiteral("Animación 2D"),
         QStringLiteral("Xsheet"), QStringLiteral("FFmpeg MP4 GIF"), QStringLiteral("Intermediate Color"),
-        QStringLiteral("Selection Launcher"), QStringLiteral("Migrar CSP"), QStringLiteral("Modos de fusión")
+        QStringLiteral("Selection Launcher"), QStringLiteral("Migrar CSP"), QStringLiteral("Modos de fusión"),
+        QStringLiteral("Timelapse MP4"), QStringLiteral("Color Match"), QStringLiteral("Search Layer"),
+        QStringLiteral("Mesa de Luz"), QStringLiteral("Malla Configurable"), QStringLiteral("Modo Compañero Wi-Fi"),
+        QStringLiteral("Pincel de Cinta"), QStringLiteral("Close & Fill"), QStringLiteral("Kubelka-Munk"),
+        QStringLiteral("Libro 3D"), QStringLiteral("CMYK Imprenta"), QStringLiteral("Cuchilla Viñetas")
     };
     auto *completer = new QCompleter(suggestions, searchEdit);
     completer->setCaseSensitivity(Qt::CaseInsensitive);
