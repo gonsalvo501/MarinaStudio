@@ -27,6 +27,7 @@
 #include <QColor>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDir>
 #include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
@@ -34,6 +35,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QImage>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -274,10 +276,11 @@ struct PoseState {
     float waistWidth = 1.0f;    // 0.70..1.35
     float hipWidth = 1.0f;      // 0.75..1.35
     float legLength = 1.0f;     // 0.85..1.20
-    // CSP Ver.2/3 Parametric 3D Head Sculpting
+    // CSP Ver.2/3 Parametric 3D Head Sculpting + Facial Expressions
     float jawTaper = 0.0f;      // -0.5 (square) .. +0.8 (anime V-chin)
     float craniumScale = 0.0f;  // -0.3 .. +0.4
     float noseDepth = 0.0f;     // -0.5 .. +0.8
+    int facialExpr = 0;         // 0=Neutral, 1=Sonrisa, 2=Sorpresa, 3=Enfado
     // Individual 5-finger curl (0..100%) per hand
     std::array<float, 5> lFingerCurl = {12, 16, 20, 24, 28};
     std::array<float, 5> rFingerCurl = {12, 16, 20, 24, 28};
@@ -357,7 +360,9 @@ struct PoseState {
 struct ExternalMesh {
     std::vector<Vec3> verts;
     std::vector<Vec3> norms;
+    std::vector<QPointF> uvs;
     std::vector<TriIdx> tris;
+    QImage texture;
 
     void normalizeAndRecompute() {
         if (verts.empty()) return;
@@ -371,6 +376,13 @@ struct ExternalMesh {
         const float span = std::max({maxX - minX, maxY - minY, maxZ - minZ, 0.001f});
         const float sc = 1.60f / span;
         for (auto &v : verts) v = Vec3((v.x - cx) * sc, (v.y - minY) * sc, (v.z - cz) * sc);
+        if (uvs.size() != verts.size()) {
+            uvs.resize(verts.size());
+            for (size_t i = 0; i < verts.size(); ++i) {
+                uvs[i] = QPointF(std::fmod(std::fabs(verts[i].x * 0.7f + verts[i].z * 0.7f), 1.0),
+                                 std::fmod(std::fabs(verts[i].y * 0.7f), 1.0));
+            }
+        }
         norms.assign(verts.size(), Vec3(0, 0, 0));
         for (const auto &t : tris) {
             const Vec3 n = cross3(verts[t.b] - verts[t.a], verts[t.c] - verts[t.a]);
@@ -379,6 +391,75 @@ struct ExternalMesh {
         for (auto &n : norms) n = norm3(n);
     }
 };
+
+// Procedural 3D Primitives with clean proportion grid texture (CSP 3D Primitives!)
+inline QImage buildPrimitiveGridTexture() {
+    QImage tex(128, 128, QImage::Format_RGB32);
+    tex.fill(QColor(214, 220, 230));
+    QPainter p(&tex);
+    p.setPen(QPen(QColor(150, 162, 182), 1));
+    for (int i = 0; i <= 128; i += 16) { p.drawLine(i, 0, i, 128); p.drawLine(0, i, 128, i); }
+    p.setPen(QPen(QColor(102, 128, 168), 2));
+    p.drawRect(0, 0, 127, 127);
+    p.end();
+    return tex;
+}
+
+inline ExternalMesh buildPrimitiveMesh(int kind) {
+    ExternalMesh m;
+    auto addQuad = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
+        uint32_t i0 = static_cast<uint32_t>(m.verts.size());
+        m.verts.push_back(a); m.uvs.push_back({0, 0});
+        m.verts.push_back(b); m.uvs.push_back({1, 0});
+        m.verts.push_back(c); m.uvs.push_back({1, 1});
+        m.verts.push_back(d); m.uvs.push_back({0, 1});
+        m.tris.push_back({i0, i0 + 1, i0 + 2});
+        m.tris.push_back({i0, i0 + 2, i0 + 3});
+    };
+    if (kind == 0) { // Cubo / Mesa
+        float s = 0.35f;
+        addQuad({-s,0,s},{s,0,s},{s,2*s,s},{-s,2*s,s});
+        addQuad({s,0,-s},{-s,0,-s},{-s,2*s,-s},{s,2*s,-s});
+        addQuad({-s,0,-s},{-s,0,s},{-s,2*s,s},{-s,2*s,-s});
+        addQuad({s,0,s},{s,0,-s},{s,2*s,-s},{s,2*s,s});
+        addQuad({-s,2*s,s},{s,2*s,s},{s,2*s,-s},{-s,2*s,-s});
+        addQuad({-s,0,-s},{s,0,-s},{s,0,s},{-s,0,s});
+    } else if (kind == 1) { // Esfera
+        const int rings = 12, segs = 18;
+        const float r = 0.38f;
+        for (int i = 0; i <= rings; ++i) {
+            float phi = 3.14159265f * i / rings;
+            for (int j = 0; j <= segs; ++j) {
+                float th = 6.2831853f * j / segs;
+                m.verts.push_back({r * std::sin(phi) * std::cos(th), r + r * std::cos(phi), r * std::sin(phi) * std::sin(th)});
+                m.uvs.push_back({static_cast<double>(j) / segs, static_cast<double>(i) / rings});
+            }
+        }
+        for (int i = 0; i < rings; ++i) {
+            for (int j = 0; j < segs; ++j) {
+                uint32_t a = i * (segs + 1) + j, b = a + 1, c = a + segs + 1, d = c + 1;
+                m.tris.push_back({a, c, b}); m.tris.push_back({b, c, d});
+            }
+        }
+    } else if (kind == 2) { // Columna / Cilindro
+        const int segs = 18; const float r = 0.24f, h = 1.50f;
+        for (int j = 0; j < segs; ++j) {
+            float a0 = 6.2831853f * j / segs, a1 = 6.2831853f * (j + 1) / segs;
+            addQuad({r*std::cos(a0),0,r*std::sin(a0)}, {r*std::cos(a1),0,r*std::sin(a1)},
+                    {r*std::cos(a1),h,r*std::sin(a1)}, {r*std::cos(a0),h,r*std::sin(a0)});
+        }
+    } else { // Pared / Fondo con cuadrícula
+        addQuad({-1.1f,0,-0.6f},{1.1f,0,-0.6f},{1.1f,1.8f,-0.6f},{-1.1f,1.8f,-0.6f});
+    }
+    m.norms.assign(m.verts.size(), Vec3(0, 0, 0));
+    for (const auto &t : m.tris) {
+        const Vec3 n = cross3(m.verts[t.b] - m.verts[t.a], m.verts[t.c] - m.verts[t.a]);
+        m.norms[t.a] += n; m.norms[t.b] += n; m.norms[t.c] += n;
+    }
+    for (auto &n : m.norms) n = norm3(n);
+    m.texture = buildPrimitiveGridTexture();
+    return m;
+}
 
 struct SceneActor {
     QString name;
@@ -496,6 +577,8 @@ public:
 
     float lightAzimuth = 35.0f;
     float lightElevation = 42.0f;
+    float mangaExaggeration = 0.0f; // 0..1 dramatic foreshortening near camera
+    bool floorCollision = true;
     int shadingMode = 0;
     bool showGrid = true;
     bool showShadow = true;
@@ -752,6 +835,20 @@ public:
                         const float nW = (1.0f - std::fabs(p.x) / 0.025f);
                         p.z += a.pose.noseDepth * 0.018f * nW;
                     }
+                    // 3D Facial Expressions (Smile / Surprise / Angry)
+                    if (a.pose.facialExpr > 0 && p.z > headH.z + 0.06f) {
+                        const float mx = std::fabs(p.x);
+                        const float my = p.y - headH.y;
+                        if (a.pose.facialExpr == 1 && my > 0.005f && my < 0.042f && mx > 0.015f && mx < 0.055f) {
+                            p.y += 0.009f * (mx / 0.055f); // Smile corners up
+                            p.z -= 0.005f * (mx / 0.055f);
+                        } else if (a.pose.facialExpr == 2 && my > -0.025f && my < 0.032f && mx < 0.045f) {
+                            p.y -= 0.014f * (1.0f - mx / 0.045f); // Open jaw/surprise
+                        } else if (a.pose.facialExpr == 3 && my > 0.065f && my < 0.105f && mx < 0.055f) {
+                            p.y -= 0.008f * (1.0f - mx / 0.055f); // Furrowed angry brow
+                            p.z += 0.006f * (1.0f - mx / 0.055f);
+                        }
+                    }
                 }
                 a.morphedVerts[v] = p;
             }
@@ -783,6 +880,16 @@ public:
                 out += a.boneWorld[sw.idx[k]].transformPoint(p) * wf;
             }
             a.worldVerts[v] = out;
+        }
+        // Floor collision solver: prevents feet/hands from sinking below y=0 floor plane
+        if (floorCollision) {
+            float minY = 1e9f;
+            for (const auto &v : a.worldVerts) minY = std::min(minY, v.y);
+            if (minY < 0.0f) {
+                const float lift = -minY;
+                for (auto &v : a.worldVerts) v.y += lift;
+                for (auto &j : a.worldJointPos) j.y += lift;
+            }
         }
 
         std::fill(a.worldNorms.begin(), a.worldNorms.end(), Vec3(0.0f, 0.0f, 0.0f));
@@ -822,7 +929,9 @@ public:
         if (z < 0.08f) return false;
         const float x = dot3(rel, cb.right);
         const float y = dot3(rel, cb.up);
-        const float invZ = cb.focal / z;
+        // Optional dramatic Manga Perspective foreshortening for vertices close to camera
+        const float zEff = (mangaExaggeration > 0.01f) ? std::max(0.15f, z - mangaExaggeration * 0.45f * std::max(0.0f, camDist - z)) : z;
+        const float invZ = cb.focal / zEff;
         outPt = QPointF(cb.cx + x * invZ, cb.cy - y * invZ);
         outDepth = z;
         return true;
@@ -917,26 +1026,28 @@ public:
         const Vec3 viewDir = norm3(cb.pos - Vec3(camPanX, camPanY, 0.0f));
         const Vec3 halfVec = norm3(lightDir + viewDir);
 
-        // Floor shadows for all actors
-        if (!transparentBg && showShadow) {
+        // Real Projected Silhouette Shadows on the floor plane (y = 0.002) following lightDir!
+        if (!transparentBg && showShadow && lightDir.y > 0.08f) {
             QPainter sp(&img);
-            sp.setRenderHint(QPainter::Antialiasing, true);
-            const float shOffX = -lightDir.x * 0.24f;
-            const float shOffZ = -lightDir.z * 0.24f;
+            sp.setPen(Qt::NoPen);
+            sp.setBrush(QColor(14, 16, 22, 85));
+            const float invLy = 1.0f / std::max(0.18f, lightDir.y);
             for (const auto &a : actors) {
-                QPolygonF shPoly;
-                for (int s = 0; s < 18; ++s) {
-                    const float ang = static_cast<float>(s) * (6.2831853f / 18.0f);
-                    Vec3 wp(a.worldPos.x + a.pose.rootOffset.x + shOffX + std::cos(ang) * 0.30f * a.worldScale,
-                            0.002f,
-                            a.worldPos.z + a.pose.rootOffset.z + shOffZ + std::sin(ang) * 0.24f * a.worldScale);
-                    QPointF pt; float d;
-                    if (projectWorld(cb, wp, pt, d)) shPoly << pt;
-                }
-                if (shPoly.size() >= 3) {
-                    sp.setPen(Qt::NoPen);
-                    sp.setBrush(QColor(12, 14, 18, 92));
-                    sp.drawPolygon(shPoly);
+                const auto &verts = a.worldVerts;
+                const auto &tris  = a.isExternal ? a.extBase.tris : asset.tris;
+                const int step = (tris.size() > 6000) ? 4 : 1; // Fast crisp silhouette projection
+                for (size_t ti = 0; ti < tris.size(); ti += step) {
+                    const auto &t = tris[ti];
+                    auto projSh = [&](const Vec3 &p, QPointF &outP) -> bool {
+                        const float kSh = std::max(0.0f, p.y) * invLy;
+                        Vec3 spt(p.x - lightDir.x * kSh, 0.002f, p.z - lightDir.z * kSh);
+                        float d; return projectWorld(cb, spt, outP, d);
+                    };
+                    QPointF pa, pb, pc;
+                    if (projSh(verts[t.a], pa) && projSh(verts[t.b], pb) && projSh(verts[t.c], pc)) {
+                        QPointF poly[3] = {pa, pb, pc};
+                        sp.drawConvexPolygon(poly, 3);
+                    }
                 }
             }
         }
@@ -1021,6 +1132,18 @@ public:
                         const float ao = w0 * aoA + w1 * aoB + w2 * aoC;
                         const float hemi = 0.5f + 0.5f * n.y;
 
+                        // Sample UV texture when external prop or 3D Primitive carries a texture
+                        float texR = tintR, texG = tintG, texB = tintB;
+                        if (a.isExternal && !a.extBase.texture.isNull() &&
+                            tri.a < a.extBase.uvs.size() && tri.b < a.extBase.uvs.size() && tri.c < a.extBase.uvs.size()) {
+                            const double u = a.extBase.uvs[tri.a].x() * w0 + a.extBase.uvs[tri.b].x() * w1 + a.extBase.uvs[tri.c].x() * w2;
+                            const double v = a.extBase.uvs[tri.a].y() * w0 + a.extBase.uvs[tri.b].y() * w1 + a.extBase.uvs[tri.c].y() * w2;
+                            const int tx = std::max(0, std::min(a.extBase.texture.width() - 1,  static_cast<int>(std::fmod(std::fabs(u), 1.0) * a.extBase.texture.width())));
+                            const int ty = std::max(0, std::min(a.extBase.texture.height() - 1, static_cast<int>(std::fmod(std::fabs(v), 1.0) * a.extBase.texture.height())));
+                            const QRgb tc = a.extBase.texture.pixel(tx, ty);
+                            texR = qRed(tc) / 255.0f; texG = qGreen(tc) / 255.0f; texB = qBlue(tc) / 255.0f;
+                        }
+
                         int R, G, B;
                         if (shadingMode == 1) {
                             const float band = (ndotl * ao > 0.50f) ? 0.96f : (ndotl * ao > 0.17f ? 0.72f : 0.43f);
@@ -1030,11 +1153,11 @@ public:
                             const float vcol = std::min(1.0f, (0.28f + 0.67f * ndotl) * ao + rim * 0.2f);
                             R = G = B = static_cast<int>(242 * vcol);
                         } else {
-                            // Sculpted Studio Clay with Cavity Ambient Occlusion + subtle warm/cool bounce
+                            // Sculpted Studio Clay / UV Textured Prop with Cavity AO
                             const float diff = (0.22f + 0.18f * hemi + 0.60f * ndotl) * ao;
-                            R = static_cast<int>(std::min(1.0f, diff * tintR + spec + rim * 0.88f) * 255.0f);
-                            G = static_cast<int>(std::min(1.0f, diff * tintG + spec + rim * 0.94f) * 255.0f);
-                            B = static_cast<int>(std::min(1.0f, diff * tintB + spec + rim * 1.06f) * 255.0f);
+                            R = static_cast<int>(std::min(1.0f, diff * texR + spec + rim * 0.88f) * 255.0f);
+                            G = static_cast<int>(std::min(1.0f, diff * texG + spec + rim * 0.94f) * 255.0f);
+                            B = static_cast<int>(std::min(1.0f, diff * texB + spec + rim * 1.06f) * 255.0f);
                         }
                         scan[x] = qRgba(R, G, B, 255);
                     }
@@ -1657,6 +1780,41 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     auto pSPair = makeSliderRow(tabScene, QStringLiteral("Escala %"), 40, 180, 100);
     QSlider *slPosX = pXPair.second, *slPosZ = pZPair.second, *slYawA = pYPair.second, *slScaleA = pSPair.second;
     sLay->addLayout(pXPair.first); sLay->addLayout(pZPair.first); sLay->addLayout(pYPair.first); sLay->addLayout(pSPair.first);
+
+    // 3D Primitives + UV Texture loader row (build rooms/furniture around mannequins!)
+    auto *primRow = new QHBoxLayout();
+    primRow->setSpacing(2);
+    auto *bCub = new QPushButton(QStringLiteral("+Cubo"), tabScene);
+    auto *bSph = new QPushButton(QStringLiteral("+Esf"), tabScene);
+    auto *bCol = new QPushButton(QStringLiteral("+Col"), tabScene);
+    auto *bWal = new QPushButton(QStringLiteral("+Pared"), tabScene);
+    auto *bTex = new QPushButton(QStringLiteral("UV PNG"), tabScene);
+    primRow->addWidget(bCub); primRow->addWidget(bSph); primRow->addWidget(bCol); primRow->addWidget(bWal); primRow->addWidget(bTex);
+    sLay->addLayout(primRow);
+
+    auto addPrim = [vp, cbActor](int kind, const QString &nm) {
+        SceneActor a;
+        a.name = nm;
+        a.isExternal = true;
+        a.extBase = buildPrimitiveMesh(kind);
+        a.worldPos = Vec3(static_cast<float>(vp->actors.size()) * 0.55f, 0.0f, 0.0f);
+        vp->actors.push_back(std::move(a));
+        vp->activeActor = static_cast<int>(vp->actors.size()) - 1;
+        cbActor->addItem(nm);
+        cbActor->setCurrentIndex(vp->activeActor);
+        vp->update();
+    };
+    QObject::connect(bCub, &QPushButton::clicked, vp, [addPrim]() { addPrim(0, QStringLiteral("Cubo 3D")); });
+    QObject::connect(bSph, &QPushButton::clicked, vp, [addPrim]() { addPrim(1, QStringLiteral("Esfera 3D")); });
+    QObject::connect(bCol, &QPushButton::clicked, vp, [addPrim]() { addPrim(2, QStringLiteral("Columna 3D")); });
+    QObject::connect(bWal, &QPushButton::clicked, vp, [addPrim]() { addPrim(3, QStringLiteral("Pared 3D")); });
+    QObject::connect(bTex, &QPushButton::clicked, dock, [dock, vp]() {
+        auto *a = vp->currentActor();
+        if (!a || !a->isExternal) return;
+        const QString p = QFileDialog::getOpenFileName(dock, QStringLiteral("Cargar Textura UV (.png / .jpg)"), QStandardPaths::writableLocation(QStandardPaths::PicturesLocation), QStringLiteral("Imágenes (*.png *.jpg *.jpeg)"));
+        if (!p.isEmpty()) { QImage t(p); if (!t.isNull()) { a->extBase.texture = t; vp->update(); } }
+    });
+
     sLay->addStretch();
     tabs->addTab(tabScene, QStringLiteral("Escena"));
 
@@ -1690,6 +1848,16 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     auto *hzLay = new QVBoxLayout(hzInner);
     hzLay->setContentsMargins(4, 4, 4, 4); hzLay->setSpacing(3);
 
+    auto *exprRow = new QHBoxLayout();
+    exprRow->addWidget(new QLabel(QStringLiteral("Expresión:"), hzInner));
+    auto *cbExpr = new QComboBox(hzInner);
+    cbExpr->addItems({QStringLiteral("Neutral"), QStringLiteral("Sonrisa"), QStringLiteral("Sorpresa"), QStringLiteral("Enfado")});
+    exprRow->addWidget(cbExpr, 1);
+    hzLay->addLayout(exprRow);
+    QObject::connect(cbExpr, QOverload<int>::of(&QComboBox::currentIndexChanged), vp, [vp](int idx) {
+        if (auto *a = vp->currentActor()) { a->pose.facialExpr = idx; vp->markMorphDirty(); }
+    });
+
     auto jawPair   = makeSliderRow(hzInner, QStringLiteral("Mandíbula V"), -50, 80, 0);
     auto cranPair  = makeSliderRow(hzInner, QStringLiteral("Cráneo"),      -30, 40, 0);
     auto nosePair  = makeSliderRow(hzInner, QStringLiteral("Nariz"),       -50, 80, 0);
@@ -1722,8 +1890,43 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     cbPose->addItems({QStringLiteral("De pie (A-Pose)"), QStringLiteral("Caminando"), QStringLiteral("Sentado"),
                       QStringLiteral("Acción / Combate"), QStringLiteral("Salto Dinámico"), QStringLiteral("Heroica")});
     auto *btnResetPose = new QPushButton(QStringLiteral("Reset"), tabPose);
-    presetRow->addWidget(cbPose, 1); presetRow->addWidget(btnResetPose);
+    auto *btnSavePose  = new QPushButton(QStringLiteral("💾"), tabPose); btnSavePose->setFixedWidth(26); btnSavePose->setToolTip(QStringLiteral("Guardar pose en librería"));
+    auto *btnLoadPose  = new QPushButton(QStringLiteral("📂"), tabPose); btnLoadPose->setFixedWidth(26); btnLoadPose->setToolTip(QStringLiteral("Cargar pose guardada"));
+    presetRow->addWidget(cbPose, 1); presetRow->addWidget(btnSavePose); presetRow->addWidget(btnLoadPose); presetRow->addWidget(btnResetPose);
     pLay->addLayout(presetRow);
+
+    const QString poseLibPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/marina_poses_3d.json");
+    QObject::connect(btnSavePose, &QPushButton::clicked, dock, [dock, vp, poseLibPath]() {
+        auto *a = vp->currentActor(); if (!a || a->isExternal) return;
+        bool ok = false;
+        const QString nm = QInputDialog::getText(dock, QStringLiteral("Guardar Pose 3D"), QStringLiteral("Nombre de la pose:"), QLineEdit::Normal, QStringLiteral("Mi Pose"), &ok);
+        if (!ok || nm.trimmed().isEmpty()) return;
+        QDir().mkpath(QFileInfo(poseLibPath).absolutePath());
+        QJsonObject db;
+        { QFile rf(poseLibPath); if (rf.open(QIODevice::ReadOnly)) db = QJsonDocument::fromJson(rf.readAll()).object(); }
+        QJsonArray rots;
+        for (int b = 0; b < B_COUNT; ++b) { rots.append(a->pose.boneRot[b].x); rots.append(a->pose.boneRot[b].y); rots.append(a->pose.boneRot[b].z); }
+        db.insert(nm.trimmed(), rots);
+        QFile wf(poseLibPath); if (wf.open(QIODevice::WriteOnly)) wf.write(QJsonDocument(db).toJson(QJsonDocument::Compact));
+    });
+    QObject::connect(btnLoadPose, &QPushButton::clicked, dock, [dock, vp, poseLibPath]() {
+        auto *a = vp->currentActor(); if (!a || a->isExternal) return;
+        QFile rf(poseLibPath); if (!rf.open(QIODevice::ReadOnly)) return;
+        const QJsonObject db = QJsonDocument::fromJson(rf.readAll()).object();
+        const QStringList names = db.keys();
+        if (names.isEmpty()) return;
+        bool ok = false;
+        const QString chosen = QInputDialog::getItem(dock, QStringLiteral("Librería de Poses 3D"), QStringLiteral("Elige pose:"), names, 0, false, &ok);
+        if (!ok || !db.contains(chosen)) return;
+        const QJsonArray rots = db.value(chosen).toArray();
+        if (rots.size() >= B_COUNT * 3) {
+            vp->pushUndo();
+            for (int b = 0; b < B_COUNT; ++b)
+                a->pose.boneRot[b] = {static_cast<float>(rots[b * 3].toDouble()), static_cast<float>(rots[b * 3 + 1].toDouble()), static_cast<float>(rots[b * 3 + 2].toDouble())};
+            vp->markSkinDirty();
+            if (vp->onSelectionOrPoseChanged) vp->onSelectionOrPoseChanged();
+        }
+    });
 
     auto *boneRow = new QHBoxLayout();
     boneRow->addWidget(new QLabel(QStringLiteral("Hueso:"), tabPose));
@@ -1796,7 +1999,9 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     auto laPair = makeSliderRow(tabLight, QStringLiteral("Luz Azimut"), -180, 180, 35);
     auto lePair = makeSliderRow(tabLight, QStringLiteral("Luz Altura"), -45, 85, 42);
     auto fvPair = makeSliderRow(tabLight, QStringLiteral("FOV Manga"), 20, 85, 42);
-    lLay->addLayout(laPair.first); lLay->addLayout(lePair.first); lLay->addLayout(fvPair.first);
+    auto exPair = makeSliderRow(tabLight, QStringLiteral("Escorzo %"), 0, 100, 0);
+    lLay->addLayout(laPair.first); lLay->addLayout(lePair.first); lLay->addLayout(fvPair.first); lLay->addLayout(exPair.first);
+    QObject::connect(exPair.second, &QSlider::valueChanged, vp, [vp](int v) { vp->mangaExaggeration = v / 100.0f; vp->update(); });
 
     auto *chkRow = new QHBoxLayout();
     auto *chkHandles = new QCheckBox(QStringLiteral("Nodos IK"), tabLight); chkHandles->setChecked(true);
