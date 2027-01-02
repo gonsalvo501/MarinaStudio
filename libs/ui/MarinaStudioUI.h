@@ -1027,7 +1027,9 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     if (l2Bot && dStoryEditor) {
         win->tabifyDockWidget(l2Bot, dStoryEditor);
     }
-    if (l2Bot) {
+    if (d3DStudio) {
+        d3DStudio->raise(); // Show 3D Sculpted Mannequin Studio immediately visible on open!
+    } else if (l2Bot) {
         l2Bot->raise();
     }
 
@@ -1114,9 +1116,9 @@ inline void applyCspLayout(KisMainWindow *win, KisViewManager *viewManager, bool
     const int animH  = showAnimation ? std::min(185, static_cast<int>(availH * 0.22)) : 0;
     const int workH  = std::max(360, availH - animH - 110);
 
-    // Balanced 4-column widths: readable tabs & 2-col brush presets while keeping ~50% width for canvas
+    // Balanced 4-column widths: readable tabs, full unclipped 3D mannequin & 2-col brush presets
     const int l1W = showAnimation ? std::min(144, availW / 10) : std::min(152, availW / 10);
-    const int l2W = showAnimation ? std::min(196, availW / 8)  : std::min(215, availW / 7);
+    const int l2W = showAnimation ? std::min(212, availW / 7)  : std::min(232, availW / 6);
     const int r1W = showAnimation ? std::min(176, availW / 9)  : std::min(198, availW / 8);
     const int r2W = showAnimation ? std::min(205, availW / 7)  : std::min(225, availW / 7);
 
@@ -1454,6 +1456,18 @@ inline void installCommandBar(KisMainWindow *win, KisViewManager *viewManager)
     proBtn->setPopupMode(QToolButton::InstantPopup);
     proBtn->setToolTip(QStringLiteral("Suite Marina Studio Pro EX organizada por categorías"));
     bar->addWidget(proBtn);
+
+    // Direct 1-click Mannequin 3D Studio button on top bar (shows/raises 3D mannequin immediately!)
+    auto *mannequinBtn = new QAction(QStringLiteral("Maniquí 3D"), bar);
+    mannequinBtn->setToolTip(QStringLiteral("Mostrar y enfocar el Estudio 3D (Maniquí articulado + Primitivas + LT)"));
+    QObject::connect(mannequinBtn, &QAction::triggered, win, [win, viewManager]() {
+        QDockWidget *d3d = Marina3DStudio::create3DStudioDocker(win, viewManager);
+        if (d3d) {
+            d3d->setVisible(true);
+            d3d->raise();
+        }
+    });
+    bar->addAction(mannequinBtn);
 
     // Migrate from Clip Studio wizard
     auto *migrateBtn = new QAction(QStringLiteral("Migrar CSP"), bar);

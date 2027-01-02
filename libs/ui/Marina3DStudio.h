@@ -1702,30 +1702,35 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     auto *scroll = new QScrollArea(dock);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *root = new QWidget(scroll);
+    root->setMinimumWidth(140);
     auto *mainLay = new QVBoxLayout(root);
     mainLay->setContentsMargins(3, 3, 3, 3);
     mainLay->setSpacing(3);
 
-    // Quick Camera & Pose Ergonomics Bar (1-click views + Undo + Mirror + Pop-out Large Studio)
-    auto *camBar = new QHBoxLayout();
-    camBar->setSpacing(2);
-    auto *bFront = new QPushButton(QStringLiteral("Fr"), root); bFront->setToolTip(QStringLiteral("Vista Frontal"));
-    auto *b34    = new QPushButton(QStringLiteral("3/4"), root); b34->setToolTip(QStringLiteral("Vista 3/4"));
+    // Compact 2-row Camera & Pose Bar (4 buttons/row -> NEVER overflows or clips horizontally!)
+    auto *camGrid = new QGridLayout();
+    camGrid->setSpacing(2);
+    auto *bFront = new QPushButton(QStringLiteral("Fr"), root);   bFront->setToolTip(QStringLiteral("Vista Frontal"));
+    auto *b34    = new QPushButton(QStringLiteral("3/4"), root);  b34->setToolTip(QStringLiteral("Vista 3/4"));
     auto *bSide  = new QPushButton(QStringLiteral("Perf"), root); bSide->setToolTip(QStringLiteral("Vista Perfil"));
-    auto *bBack  = new QPushButton(QStringLiteral("Esp"), root); bBack->setToolTip(QStringLiteral("Vista Espalda"));
-    auto *bUndo  = new QPushButton(QStringLiteral("↶"), root); bUndo->setFixedWidth(24); bUndo->setToolTip(QStringLiteral("Deshacer último cambio de pose"));
-    auto *bMirr  = new QPushButton(QStringLiteral("⇄"), root); bMirr->setFixedWidth(24); bMirr->setToolTip(QStringLiteral("Espejar pose (Izquierda ↔ Derecha)"));
-    auto *bCam   = new QPushButton(QStringLiteral("📷"), root); bCam->setFixedWidth(26); bCam->setCheckable(true); bCam->setToolTip(QStringLiteral("Capturar pose en vivo desde Webcam (Offline)"));
-    auto *bPop   = new QPushButton(QStringLiteral("⛶"), root); bPop->setFixedWidth(24); bPop->setToolTip(QStringLiteral("Abrir / Acoplar Estudio 3D en ventana grande"));
-    for (QPushButton *b : {bFront, b34, bSide, bBack}) b->setMaximumWidth(34);
-    camBar->addWidget(bFront); camBar->addWidget(b34); camBar->addWidget(bSide); camBar->addWidget(bBack);
-    camBar->addStretch(1);
-    camBar->addWidget(bUndo); camBar->addWidget(bMirr); camBar->addWidget(bCam); camBar->addWidget(bPop);
-    mainLay->addLayout(camBar);
+    auto *bBack  = new QPushButton(QStringLiteral("Esp"), root);  bBack->setToolTip(QStringLiteral("Vista Espalda"));
+    auto *bUndo  = new QPushButton(QStringLiteral("↶"), root);    bUndo->setToolTip(QStringLiteral("Deshacer último cambio de pose"));
+    auto *bMirr  = new QPushButton(QStringLiteral("⇄"), root);    bMirr->setToolTip(QStringLiteral("Espejar pose (Izquierda ↔ Derecha)"));
+    auto *bCam   = new QPushButton(QStringLiteral("📷"), root);   bCam->setCheckable(true); bCam->setToolTip(QStringLiteral("Capturar pose en vivo desde Webcam (Offline)"));
+    auto *bPop   = new QPushButton(QStringLiteral("⛶"), root);    bPop->setToolTip(QStringLiteral("Abrir / Acoplar Estudio 3D en ventana grande"));
+    for (QPushButton *b : {bFront, b34, bSide, bBack, bUndo, bMirr, bCam, bPop}) {
+        b->setMinimumWidth(24);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        b->setStyleSheet(QStringLiteral("padding: 2px 3px; font-size: 10px;"));
+    }
+    camGrid->addWidget(bFront, 0, 0); camGrid->addWidget(b34,   0, 1); camGrid->addWidget(bSide, 0, 2); camGrid->addWidget(bBack, 0, 3);
+    camGrid->addWidget(bUndo,  1, 0); camGrid->addWidget(bMirr, 1, 1); camGrid->addWidget(bCam,  1, 2); camGrid->addWidget(bPop,  1, 3);
+    mainLay->addLayout(camGrid);
 
     auto *vp = new Sculpted3DViewport(root);
-    vp->setMinimumSize(130, 165);
+    vp->setMinimumSize(130, 185);
     mainLay->addWidget(vp, 1);
 
     auto *webcamProc = new QProcess(dock);
@@ -1798,12 +1803,20 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
 
     // Compact 2x2 Quick Action Grid so buttons never clip or widen the column
     auto *actGrid = new QGridLayout();
-    actGrid->setSpacing(3);
-    auto *btnStamp = new QPushButton(QStringLiteral("Estampar 3D"), root);
-    auto *btnLT    = new QPushButton(QStringLiteral("Extraer LT"), root);
-    auto *btnPersp = new QPushButton(QStringLiteral("Regla Persp."), root);
+    actGrid->setSpacing(2);
+    auto *btnStamp = new QPushButton(QStringLiteral("Estampar"), root);
+    btnStamp->setToolTip(QStringLiteral("Estampar render 3D sombreado en el lienzo"));
+    auto *btnLT    = new QPushButton(QStringLiteral("Lineart LT"), root);
+    btnLT->setToolTip(QStringLiteral("Extraer Lineart LT + Trama al lienzo"));
+    auto *btnPersp = new QPushButton(QStringLiteral("Persp."), root);
     btnPersp->setToolTip(QStringLiteral("Crea reglas de perspectiva reales en el lienzo desde la cámara 3D"));
-    auto *btnObj   = new QPushButton(QStringLiteral("OBJ/STL/GLB"), root);
+    auto *btnObj   = new QPushButton(QStringLiteral("OBJ/GLB"), root);
+    btnObj->setToolTip(QStringLiteral("Importar modelo 3D (.obj / .stl / .glb)"));
+    for (QPushButton *b : {btnStamp, btnLT, btnPersp, btnObj}) {
+        b->setMinimumWidth(40);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        b->setStyleSheet(QStringLiteral("padding: 3px 4px; font-size: 10px;"));
+    }
     actGrid->addWidget(btnStamp, 0, 0);
     actGrid->addWidget(btnLT,    0, 1);
     actGrid->addWidget(btnPersp, 1, 0);
@@ -1811,18 +1824,24 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     mainLay->addLayout(actGrid);
 
     auto *tabs = new QTabWidget(root);
-    tabs->setMaximumHeight(225);
+    tabs->setMaximumHeight(220);
+    tabs->setUsesScrollButtons(true);
+    tabs->setElideMode(Qt::ElideNone);
 
     auto makeSliderRow = [](QWidget *parent, const QString &label, int lo, int hi, int val) -> std::pair<QHBoxLayout *, QSlider *> {
         auto *row = new QHBoxLayout();
         row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(3);
         auto *lbl = new QLabel(label, parent);
-        lbl->setFixedWidth(74);
+        lbl->setFixedWidth(60);
+        lbl->setStyleSheet(QStringLiteral("font-size: 10px;"));
         auto *sl = new QSlider(Qt::Horizontal, parent);
         sl->setRange(lo, hi); sl->setValue(val);
+        sl->setMinimumWidth(40);
         auto *valLbl = new QLabel(QString::number(val), parent);
-        valLbl->setFixedWidth(34);
+        valLbl->setFixedWidth(28);
         valLbl->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        valLbl->setStyleSheet(QStringLiteral("font-size: 10px;"));
         QObject::connect(sl, &QSlider::valueChanged, valLbl, [valLbl](int v) { valLbl->setText(QString::number(v)); });
         row->addWidget(lbl); row->addWidget(sl, 1); row->addWidget(valLbl);
         return {row, sl};
@@ -1849,16 +1868,21 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     QSlider *slPosX = pXPair.second, *slPosZ = pZPair.second, *slYawA = pYPair.second, *slScaleA = pSPair.second;
     sLay->addLayout(pXPair.first); sLay->addLayout(pZPair.first); sLay->addLayout(pYPair.first); sLay->addLayout(pSPair.first);
 
-    // 3D Primitives + UV Texture loader row (build rooms/furniture around mannequins!)
-    auto *primRow = new QHBoxLayout();
-    primRow->setSpacing(2);
+    // Compact 2-row 3D Primitives + UV Texture loader grid (fits cleanly in 200px dock!)
+    auto *primGrid = new QGridLayout();
+    primGrid->setSpacing(2);
     auto *bCub = new QPushButton(QStringLiteral("+Cubo"), tabScene);
     auto *bSph = new QPushButton(QStringLiteral("+Esf"), tabScene);
     auto *bCol = new QPushButton(QStringLiteral("+Col"), tabScene);
     auto *bWal = new QPushButton(QStringLiteral("+Pared"), tabScene);
-    auto *bTex = new QPushButton(QStringLiteral("UV PNG"), tabScene);
-    primRow->addWidget(bCub); primRow->addWidget(bSph); primRow->addWidget(bCol); primRow->addWidget(bWal); primRow->addWidget(bTex);
-    sLay->addLayout(primRow);
+    auto *bTex = new QPushButton(QStringLiteral("Textura UV"), tabScene);
+    for (QPushButton *b : {bCub, bSph, bCol, bWal, bTex}) {
+        b->setMinimumWidth(34);
+        b->setStyleSheet(QStringLiteral("padding: 2px 3px; font-size: 10px;"));
+    }
+    primGrid->addWidget(bCub, 0, 0); primGrid->addWidget(bSph, 0, 1); primGrid->addWidget(bCol, 0, 2);
+    primGrid->addWidget(bWal, 1, 0); primGrid->addWidget(bTex, 1, 1, 1, 2);
+    sLay->addLayout(primGrid);
 
     auto addPrim = [vp, cbActor](int kind, const QString &nm) {
         SceneActor a;
@@ -1884,7 +1908,7 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     });
 
     sLay->addStretch();
-    tabs->addTab(tabScene, QStringLiteral("Escena"));
+    tabs->addTab(tabScene, QStringLiteral("Esc"));
 
     // --- TAB 2: CUERPO Y PROPORCIONES ---
     auto *tabBody = new QWidget(tabs);
@@ -1905,7 +1929,7 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     QSlider *slMuscle = mPair.second, *slWeight = wPair.second, *slHeight = hPair.second, *slHead = hdPair.second;
     bLay->addLayout(mPair.first); bLay->addLayout(wPair.first); bLay->addLayout(hPair.first); bLay->addLayout(hdPair.first);
     bLay->addStretch();
-    tabs->addTab(tabBody, QStringLiteral("Cuerpo"));
+    tabs->addTab(tabBody, QStringLiteral("Cuerp"));
 
     // --- TAB 2B: CABEZA 3D PARAMÉTRICA Y ZONAS CORPORALES (CSP Ver.2/3) ---
     auto *tabHeadZones = new QWidget(tabs);
@@ -1938,7 +1962,7 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     hzLay->addStretch();
     hzScroll->setWidget(hzInner);
     auto *hzOuter = new QVBoxLayout(tabHeadZones); hzOuter->setContentsMargins(0, 0, 0, 0); hzOuter->addWidget(hzScroll);
-    tabs->addTab(tabHeadZones, QStringLiteral("Cabeza/Zonas"));
+    tabs->addTab(tabHeadZones, QStringLiteral("Cara"));
 
     QObject::connect(jawPair.second,  &QSlider::valueChanged, vp, [vp](int v) { if (auto *a = vp->currentActor()) { a->pose.jawTaper = v / 100.0f; vp->markMorphDirty(); } });
     QObject::connect(cranPair.second, &QSlider::valueChanged, vp, [vp](int v) { if (auto *a = vp->currentActor()) { a->pose.craniumScale = v / 100.0f; vp->markMorphDirty(); } });
@@ -2050,7 +2074,7 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
         }
     });
 
-    tabs->addTab(tabPose, QStringLiteral("Pose/Dedos"));
+    tabs->addTab(tabPose, QStringLiteral("Pose"));
 
     // --- TAB 4: LUZ Y CÁMARA ---
     auto *tabLight = new QWidget(tabs);
@@ -2078,7 +2102,7 @@ inline QDockWidget *create3DStudioDocker(KisMainWindow *win, KisViewManager *vie
     chkRow->addWidget(chkHandles); chkRow->addWidget(chkGuides); chkRow->addWidget(chkTone);
     lLay->addLayout(chkRow);
     lLay->addStretch();
-    tabs->addTab(tabLight, QStringLiteral("Luz/Cám"));
+    tabs->addTab(tabLight, QStringLiteral("Luz"));
 
     tabs->setCurrentIndex(2); // Start on Pose/Dedos
     mainLay->addWidget(tabs);
